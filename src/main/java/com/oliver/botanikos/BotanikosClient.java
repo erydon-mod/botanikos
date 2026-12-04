@@ -31,6 +31,7 @@ public final class BotanikosClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        TopiaryModels.register();
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutoutMipped(), Botanikos.MOWED_LAWN, Botanikos.MOWED_LAWN_LAYER);
         ColorProviderRegistry.BLOCK.register((state, world, pos, tintIndex) -> grassTint(world, pos, tintIndex),
             Botanikos.MOWED_LAWN, Botanikos.MOWED_LAWN_LAYER);

@@ -1,4 +1,10 @@
 {
   "block.botanikos.mowed_lawn": "Lawn",
-  "block.botanikos.mowed_lawn_layer": "Lawn Layer"
+  "block.botanikos.mowed_lawn_layer": "Lawn Layer",
+  "block.botanikos.topiary_ball_buxus": "Small Buxus Topiary Ball",
+  "block.botanikos.topiary_ball_buxus_medium": "Medium Buxus Topiary Ball",
+  "block.botanikos.topiary_ball_buxus_large": "Large Buxus Topiary Ball",
+  "block.botanikos.topiary_ball_yew": "Small Yew Topiary Ball",
+  "block.botanikos.topiary_ball_yew_medium": "Medium Yew Topiary Ball",
+  "block.botanikos.topiary_ball_yew_large": "Large Yew Topiary Ball"
 }

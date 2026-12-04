@@ -79,6 +79,39 @@ def generateLawnLayerModels = tasks.register('generateLawnLayerModels') {
 }
 sourceSets.main.resources.srcDir(generateLawnLayerModels)
 
+def topiaryModelDirectory = layout.buildDirectory.dir('generated/topiary-resources')
+def generateTopiaryModels = tasks.register('generateTopiaryModels') {
+    outputs.dir(topiaryModelDirectory)
+
+    doLast {
+        def assets = topiaryModelDirectory.get().dir('assets/botanikos').asFile
+        def writeModel = { String path, Map data ->
+            def file = new File(assets, path + '.json')
+            file.parentFile.mkdirs()
+            file.setText(groovy.json.JsonOutput.toJson(data) + '\n', 'UTF-8')
+        }
+        for (String species : ['buxus', 'yew']) {
+            String base = "topiary_ball_${species}"
+            String blockModel = "botanikos:block/${base}"
+            writeModel("models/block/${base}", [
+                parent: 'minecraft:block/cube_all',
+                textures: [all: "botanikos:block/topiary_${species}"]
+            ])
+            def suffixes = ['', '_medium', '_large']
+            for (int size = 1; size <= suffixes.size(); size++) {
+                String id = base + suffixes[size - 1]
+                def variants = [:]
+                for (int part = 0; part < size * size * size; part++) {
+                    variants[size == 1 ? '' : "part=${part}".toString()] = [model: blockModel]
+                }
+                writeModel("blockstates/${id}", [variants: variants])
+                writeModel("models/item/${id}", [parent: blockModel, gui_light: 'front'])
+            }
+        }
+    }
+}
+sourceSets.main.resources.srcDir(generateTopiaryModels)
+
 processResources {
     inputs.property 'version', version
     inputs.property 'minecraft_version', minecraft_version

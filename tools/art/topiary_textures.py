@@ -1,0 +1,198 @@
+"""Paint the original topiary sprites at their in-game pixel scale (Pillow)."""
+
+from math import ceil, cos, floor, pi, sin
+from pathlib import Path
+from random import Random
+
+from PIL import Image, ImageDraw
+
+
+TEXTURES = Path(__file__).resolve().parents[2] / "src/main/resources/assets/botanikos/textures/block"
+
+# Colours run from the interior of a clipped shoot to the waxy new growth.
+PALETTES = {
+    "buxus": [(15, 32, 25), (24, 48, 33), (36, 67, 42), (52, 86, 49),
+              (72, 105, 57), (98, 126, 66), (131, 151, 82), (160, 173, 106)],
+    "yew": [(18, 29, 24), (28, 43, 32), (39, 58, 39), (51, 73, 46),
+            (68, 88, 53), (89, 104, 63), (111, 120, 77)],
+}
+
+
+def colour(species, value):
+    palette = PALETTES[species]
+    value = max(0, min(len(palette) - 1, value))
+    index = floor(value)
+    fraction = value - index
+    return tuple(round(a + (b - a) * fraction)
+                 for a, b in zip(palette[index], palette[min(index + 1, len(palette) - 1)]))
+
+
+def point(x, y, angle, distance):
+    return x + cos(angle) * distance, y + sin(angle) * distance
+
+
+def box_leaf(draw, origin, angle, length, width, tone):
+    """An obovate leaf with a blunt tip, a fine rim and a narrow waxy reflection."""
+    x, y = origin
+    ux, uy = cos(angle), sin(angle)
+    for py in range(floor(y - length), ceil(y + length) + 1):
+        for px in range(floor(x - length), ceil(x + length) + 1):
+            dx, dy = px + 0.5 - x, py + 0.5 - y
+            along = (dx * ux + dy * uy) / length
+            across = (-dx * uy + dy * ux) / width
+            bulge = max(0.4, 0.60 + 0.65 * along)
+            edge = abs(2 * along - 1) ** 2.65 + (across / bulge) ** 2
+            if edge > 1:
+                continue
+            value = tone + (0.45 if across < 0 else -0.25)
+            if edge > 0.82 or along < 0.17:
+                value -= 0.95
+            elif -0.70 < across < -0.16 and 0.48 < along < 0.80:
+                value += 0.95
+            draw.point((px, py), colour("buxus", value))
+
+
+def box_pair(draw, rng, x, y, axis, opening, length, tone):
+    # The two blades have separate stalks and small gaps around their outlines.
+    # One is slightly more edge-on than its opposite partner.
+    for side in (-1, 1):
+        heading = axis + side * opening + rng.uniform(-0.12, 0.12)
+        base = point(x, y, heading, 0.68)
+        reach = length * rng.uniform(0.88, 1.08)
+        width = reach * rng.uniform(0.29, 0.36)
+        value = tone + rng.uniform(-0.5, 0.45)
+        draw.line(((x, y), base), fill=colour("buxus", value - 1.1))
+        box_leaf(draw, base, heading, reach, width, value)
+
+
+def yew_shoot(rng, side, start, axis, length, pairs, needle, light, spacing):
+    sprite = Image.new("RGBA", (side, side))
+    draw = ImageDraw.Draw(sprite)
+    x, y = start
+    bend = rng.uniform(-0.34, 0.34)
+    for i in range(pairs):
+        t = i / pairs
+        direction = axis + bend * (t - 0.5)
+        nx, ny = point(x, y, direction, length / pairs)
+        draw.line(((x, y), (nx, ny)), fill=colour("yew", light - 0.9))
+        for sign in (-1, 1):
+            angle = direction + sign * rng.uniform(*spacing)
+            reach = needle * (1 - 0.38 * t) * rng.uniform(0.84, 1.10)
+            mid = point(x, y, angle, reach * 0.56)
+            tip = point(*mid, angle - sign * 0.15, reach * 0.44)
+            value = light + 0.3 * t + rng.uniform(-0.45, 0.55)
+            draw.line(((x, y), mid), fill=colour("yew", value - 0.3))
+            draw.line((mid, tip), fill=colour("yew", value + 0.7))
+        x, y = nx, ny
+    draw.line(((x, y), point(x, y, direction, 1.6)), fill=colour("yew", light + 0.85))
+    return sprite
+
+
+def repeat_stamp(tile, sprite, x, y):
+    half = sprite.width // 2
+    for dx in (-64, 0, 64):
+        for dy in (-64, 0, 64):
+            tile.alpha_composite(sprite, (x + dx - half, y + dy - half))
+
+
+def centres(rng, grid):
+    # Layers of growth overlap. Give the outermost leaves enough space that
+    # their neighbours read as separate blades, including at tile boundaries.
+    anchors = [(round((cx + rng.uniform(0.17, 0.83)) * 64 / grid),
+                round((cy + rng.uniform(0.17, 0.83)) * 64 / grid))
+               for cy in range(grid) for cx in range(grid)]
+    rng.shuffle(anchors)
+    return anchors
+
+
+def foliage(species, rng):
+    tile = Image.new("RGBA", (64, 64))
+    if species == "buxus":
+        # Each shoot has bare space around its opposite leaf pairs. This is
+        # where the player sees the next shoot farther inside the shrub.
+        for grid, reach, tone in [(5, 5.9, 2.7), (6, 6.6, 3.85)]:
+            for x, y in centres(rng, grid):
+                sprite = Image.new("RGBA", (32, 32))
+                draw = ImageDraw.Draw(sprite)
+                axis = rng.uniform(-pi, pi)
+                base = point(16, 16, axis, -2.3)
+                tip = point(16, 16, axis, 2.3)
+                draw.line((base, tip), fill=colour("buxus", tone - 1.5))
+                box_pair(draw, rng, *base, axis, 1.38, reach, tone + rng.uniform(-0.45, 0.4))
+                box_pair(draw, rng, *tip, axis + rng.uniform(-0.40, 0.40), 0.98, reach * 0.86,
+                         tone + rng.uniform(0.2, 0.95))
+                repeat_stamp(tile, sprite, x, y)
+    else:
+        for grid, length, pairs, needle, tone in [(4, 12, 5, 4.8, 2.65), (6, 14, 6, 5.6, 3.65)]:
+            for x, y in centres(rng, grid):
+                axis = rng.uniform(-pi, pi)
+                start = point(16, 16, axis, -length / 2)
+                sprite = yew_shoot(rng, 32, start, axis, length, pairs, needle,
+                                   tone + rng.uniform(-0.35, 0.55), (0.70, 1.04))
+                repeat_stamp(tile, sprite, x, y)
+    return tile
+
+
+def stem(rng):
+    # Short vertical breaks in grey-brown bark remain legible on a thin stem.
+    tile = Image.new("RGB", (64, 64), (86, 76, 57))
+    draw = ImageDraw.Draw(tile)
+    for _ in range(510):
+        x, y = rng.randrange(64), rng.randrange(64)
+        length = rng.randrange(2, 13)
+        end_x = x + rng.choice((-1, 0, 0, 0, 1))
+        shift = rng.randrange(-22, 24)
+        ink = (86 + shift, 76 + shift, 57 + shift)
+        for dx in (-64, 0, 64):
+            for dy in (-64, 0, 64):
+                draw.line((x + dx, y + dy, end_x + dx, y + length + dy), fill=ink)
+    return tile
+
+
+def outer_box_leaf(patch):
+    # One blade per card. Its stalk meets its partner at the node in the mesh.
+    # The square sprite is mapped onto a card about half as wide as it is long.
+    blade = Image.new("RGBA", (16, 20))
+    draw = ImageDraw.Draw(blade)
+    bend, light_side, tone = [(0.95, -1, 4.7), (-0.85, 1, 3.85),
+                              (0.50, 1, 5.05), (-1.10, -1, 4.25)][patch]
+    draw.line((8, 18, 8, 15), fill=colour("buxus", tone - 1.3))
+    for y in range(1, 18):
+        along = (17.2 - y) / 16.5
+        half_width = 7.7 * (0.52 + 0.58 * along) * (1 - abs(2 * along - 1) ** 2.7) ** 0.5
+        spine = 7.6 + bend * sin(pi * along)
+        for x in range(16):
+            across = (x - spine) / half_width
+            if abs(across) > 1 or (patch % 2 == 0 and along > 0.95 and abs(x - spine) < 0.8):
+                continue
+            lit = across * light_side
+            value = tone + 0.24 * along + (0.34 if lit > 0 else -0.56)
+            if abs(across) > 0.80:
+                value -= 0.95
+            if 0.26 < lit < 0.70 and 0.48 < along < 0.81:
+                value += 1.0
+            if abs(x - spine) < 0.58 and 0.12 < along < 0.67:
+                value = tone + 0.62
+            draw.point((x, y), fill=colour("buxus", value))
+    return blade
+
+
+def sprigs(species, rng):
+    atlas = Image.new("RGBA", (64, 64))
+    for patch in range(4):
+        if species == "buxus":
+            sprig = outer_box_leaf(patch)
+        else:
+            tilt = rng.uniform(-0.18, 0.18)
+            sprig = yew_shoot(rng, 24, (12, 21), -pi / 2 + tilt, 16, 6, 8.2, 3.7, (0.72, 1.12))
+        packed = sprig.resize((30, 30), Image.Resampling.NEAREST)
+        atlas.alpha_composite(packed, (32 * (patch % 2) + 1, 32 * (patch // 2) + 1))
+    return atlas
+
+
+if __name__ == "__main__":
+    for name, seed in [("buxus", 71917), ("yew", 19427)]:
+        rng = Random(seed)
+        foliage(name, rng).save(TEXTURES / f"topiary_{name}.png", optimize=True)
+        sprigs(name, rng).save(TEXTURES / f"topiary_{name}_sprig.png", optimize=True)
+    stem(Random(95481)).save(TEXTURES / "topiary_stem.png", optimize=True)

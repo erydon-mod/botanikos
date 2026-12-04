@@ -3,7 +3,7 @@
   "id": "botanikos",
   "version": "${version}",
   "name": "Botanikos",
-  "description": "Directional lawn blocks and stackable layers for building striped lawns.",
+  "description": "Dense Buxus and yew topiary, directional lawns and stackable turf for formal gardens.",
   "environment": "*",
   "mixins": [
     { "config": "botanikos.axiom.mixins.json", "environment": "client" }
