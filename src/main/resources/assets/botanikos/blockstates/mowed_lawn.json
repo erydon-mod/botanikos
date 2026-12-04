@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "botanikos:block/mowed_lawn" },
+    "facing=east": { "model": "botanikos:block/mowed_lawn", "y": 90 },
+    "facing=south": { "model": "botanikos:block/mowed_lawn", "y": 180 },
+    "facing=west": { "model": "botanikos:block/mowed_lawn", "y": 270 }
+  }
+}
