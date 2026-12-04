@@ -66,6 +66,11 @@ public final class MowedLawnLayerBlock extends MowedLawnBlock implements Waterlo
     }
 
     @Override
+    public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) {
+        return SHAPES[state.get(LAYERS) - 1];
+    }
+
+    @Override
     public VoxelShape getCollisionShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
         int layers = state.get(LAYERS);
         return layers == MAX_LAYERS ? FULL_COLLISION : SHAPES[layers - 1];

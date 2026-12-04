@@ -7,9 +7,17 @@ import net.minecraft.item.ItemPlacementContext;
 import net.minecraft.state.StateManager;
 import net.minecraft.util.BlockMirror;
 import net.minecraft.util.BlockRotation;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.BlockView;
 
 public class MowedLawnBlock extends HorizontalFacingBlock {
+    // Every slope contains this base and central plateau. The upper face still culls under solid cover.
+    private static final VoxelShape FULL_LAWN_OCCLUSION = VoxelShapes.union(
+        createCuboidShape(0, 0, 0, 16, 14, 16), createCuboidShape(5, 14, 5, 11, 16, 11));
+
     public MowedLawnBlock(Settings settings) {
         super(settings);
         setDefaultState(getStateManager().getDefaultState().with(FACING, Direction.NORTH));
@@ -23,6 +31,17 @@ public class MowedLawnBlock extends HorizontalFacingBlock {
     @Override
     public BlockState getPlacementState(ItemPlacementContext context) {
         return getDefaultState().with(FACING, context.getHorizontalPlayerFacing());
+    }
+
+    @Override
+    public VoxelShape getCullingShape(BlockState state, BlockView world, BlockPos pos) {
+        return FULL_LAWN_OCCLUSION;
+    }
+
+    @Override
+    public int getOpacity(BlockState state, BlockView world, BlockPos pos) {
+        // A bevel exposes a neighbour's rim, but light still cannot pass through the soil.
+        return state.isOpaque() ? world.getMaxLightLevel() : super.getOpacity(state, world, pos);
     }
 
     @Override

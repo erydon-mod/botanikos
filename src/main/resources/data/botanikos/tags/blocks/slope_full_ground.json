@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "botanikos:mowed_lawn",
+    "minecraft:grass_block"
+  ]
+}
