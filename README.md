@@ -1,10 +1,12 @@
-# Botanikos 0.1.1
+# Botanikos 0.1.2
 
 Botanikos adds **Lawn** and **Lawn Layer** to Fabric on Minecraft 1.20.1. Both blocks use the biome’s grass colour and have short, raised blades that lean in the direction you place them at three different angles. The surface and the scattered blade layout repeat together across six by six blocks, at 64×64 pixels per block.
 
 Find both in Creative under **Natural Blocks**. Place adjacent rows in opposite directions to make alternating mowing strips. The block uses the same biome tint in every direction, so the visual contrast depends on the blade geometry and lighting. **Lawn Layer** starts at one eighth of a block. Place more layers on top to increase the height up to a full block while keeping the original direction. Layers can also be waterlogged. AmbientSounds can count both blocks as grass for its local ambience.
 
-On an exposed lawn, an edge slopes down to terrain exactly one layer lower. The turf drops one eighth of a block over the outer five sixteenths (about 22°), and the blades follow the surface. This works alongside Lawn Layers and other bottom-up layers, including Conquest grass and gravel. A single Lawn Layer can also meet a full grass block in the next column down. Larger drops keep their vertical faces. The bevel is visual, so walking, placing and stacking still use the original layer heights.
+Where the neighbouring terrain is lower or the edge opens onto air, the top eighth of the lawn slopes down over the outer five sixteenths of a block (about 22° along a straight edge). On larger drops the wall continues vertically beneath the bevel. The turf cuts diagonally across outside corners and dips at inside corners when only the diagonal neighbour is lower. The blades follow both shapes. Ordinary full blocks give the same support as eight layers, including when a lawn meets stone or glass. Walking, placing and stacking still use the original layer heights.
+
+The turf, raised blades and grass rim sample the active grass block colour at their position. They follow the biome grass colormap, resource-pack overrides to the grass colour provider and the client’s biome blending setting. The soil keeps its own colour.
 
 Use the [Axiom mowing brush](tools/axiom/README.md) to mow existing layered grass in strips and keep each block’s height and waterlogging. The edges update automatically when you paint or change the neighbouring terrain.
 

@@ -9,8 +9,13 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 
 final class LawnSlopeSurface {
+    static final int MASK_COUNT = 256;
     static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
     private static final float[] EDGE_BREAKS = {0.0f, LawnSlope.INSET, 1.0f - LawnSlope.INSET, 1.0f};
+    // Corner order follows an upward-facing quad.
+    private static final int[] CORNER_BITS = {LawnSlope.NW, LawnSlope.SW, LawnSlope.SE, LawnSlope.NE};
+    private static final int[] CORNER_EDGES = {LawnSlope.NORTH | LawnSlope.WEST, LawnSlope.SOUTH | LawnSlope.WEST,
+        LawnSlope.SOUTH | LawnSlope.EAST, LawnSlope.NORTH | LawnSlope.EAST};
     private static final List<List<TurfPatch>> TURF = buildTurf();
 
     private LawnSlopeSurface() {
@@ -26,13 +31,40 @@ final class LawnSlopeSurface {
         };
     }
 
+    static boolean hasGeometry(int mask) {
+        return !TURF.get(mask).isEmpty();
+    }
+
+    static boolean cutsUnderside(int mask, float height) {
+        if (height != LawnSlope.STEP_HEIGHT) {
+            return false;
+        }
+        for (int edges : CORNER_EDGES) {
+            if ((mask & edges) == edges) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean variesFromFlat(int mask, Direction side) {
-        return (mask & ~sideBit(side.getOpposite())) != 0;
+        int touchingCorners = switch (side) {
+            case NORTH -> LawnSlope.NW | LawnSlope.NE;
+            case EAST -> LawnSlope.NE | LawnSlope.SE;
+            case SOUTH -> LawnSlope.SE | LawnSlope.SW;
+            case WEST -> LawnSlope.SW | LawnSlope.NW;
+            default -> 0;
+        };
+        int affectingEdges = 15 & ~sideBit(side.getOpposite());
+        return (mask & (affectingEdges | touchingCorners)) != 0;
     }
 
     static void emitTop(QuadEmitter emitter, BakedQuad source, RenderMaterial material,
                         int mask, float height, TopUv uv) {
         for (TurfPatch patch : TURF.get(mask)) {
+            if (!patch.hasThickness(height)) {
+                continue;
+            }
             emitter.fromVanilla(source, material, null);
             emitter.nominalFace(Direction.UP);
             for (int vertex = 0; vertex < 4; vertex++) {
@@ -43,6 +75,37 @@ final class LawnSlopeSurface {
             }
             emitter.emit();
         }
+    }
+
+    static void emitBottom(QuadEmitter emitter, BakedQuad source, RenderMaterial material, int mask, float height) {
+        emitter.fromVanilla(source, material, Direction.DOWN);
+        float[] uv = new float[8];
+        for (int vertex = 0; vertex < 4; vertex++) {
+            int corner = (emitter.x(vertex) > 0.5f ? 1 : 0) | (emitter.z(vertex) > 0.5f ? 2 : 0);
+            uv[corner * 2] = emitter.u(vertex);
+            uv[corner * 2 + 1] = emitter.v(vertex);
+        }
+        for (TurfPatch patch : TURF.get(mask)) {
+            if (!patch.hasThickness(height)) {
+                continue;
+            }
+            emitter.fromVanilla(source, material, Direction.DOWN);
+            emitter.nominalFace(Direction.DOWN);
+            for (int vertex = 0; vertex < 4; vertex++) {
+                // Swap each adjacent pair to reverse winding and keep any repeated triangle corner last.
+                Point point = patch.points().get(vertex ^ 1);
+                emitter.pos(vertex, point.x(), 0.0f, point.z());
+                emitter.uv(vertex, bottomUv(uv, 0, point), bottomUv(uv, 1, point));
+                emitter.normal(vertex, 0.0f, -1.0f, 0.0f);
+            }
+            emitter.emit();
+        }
+    }
+
+    private static float bottomUv(float[] uv, int coordinate, Point point) {
+        float north = MathHelper.lerp(point.x(), uv[coordinate], uv[coordinate + 2]);
+        float south = MathHelper.lerp(point.x(), uv[coordinate + 4], uv[coordinate + 6]);
+        return MathHelper.lerp(point.z(), north, south);
     }
 
     static void emitSide(QuadEmitter emitter, BakedQuad source, RenderMaterial material, Direction side,
@@ -138,36 +201,90 @@ final class LawnSlopeSurface {
     }
 
     private static List<List<TurfPatch>> buildTurf() {
-        List<List<TurfPatch>> allMasks = new ArrayList<>(16);
-        float drop = LawnSlope.STEP_HEIGHT;
-        Point[] outer = {new Point(0, 0, drop), new Point(0, 1, drop), new Point(1, 1, drop), new Point(1, 0, drop)};
-        float pitch = drop / LawnSlope.INSET;
-        float normalY = 1.0f / MathHelper.sqrt(1.0f + pitch * pitch);
-        for (int mask = 0; mask < 16; mask++) {
-            float west = (mask & LawnSlope.WEST) != 0 ? LawnSlope.INSET : 0.0f;
-            float east = (mask & LawnSlope.EAST) != 0 ? 1.0f - LawnSlope.INSET : 1.0f;
-            float north = (mask & LawnSlope.NORTH) != 0 ? LawnSlope.INSET : 0.0f;
-            float south = (mask & LawnSlope.SOUTH) != 0 ? 1.0f - LawnSlope.INSET : 1.0f;
-            Point[] inner = {
-                new Point(west, north, 0), new Point(west, south, 0),
-                new Point(east, south, 0), new Point(east, north, 0)
-            };
-            List<TurfPatch> patches = new ArrayList<>(5);
-            for (int edge = 0; edge < SIDES.length; edge++) {
-                Direction side = SIDES[edge];
-                if ((mask & sideBit(side)) == 0) {
-                    continue;
-                }
-                // Adjacent grades meet along the line from their shared outer corner to the plateau corner.
-                int start = 3 - edge;
-                int end = (start + 1) % 4;
-                patches.add(new TurfPatch(List.of(outer[start], outer[end], inner[end], inner[start]),
-                    side.getOffsetX() * pitch * normalY, normalY, side.getOffsetZ() * pitch * normalY));
-            }
-            patches.add(new TurfPatch(List.of(inner), 0.0f, 1.0f, 0.0f));
-            allMasks.add(List.copyOf(patches));
+        List<List<TurfPatch>> allMasks = new ArrayList<>(MASK_COUNT);
+        for (int mask = 0; mask < MASK_COUNT; mask++) {
+            allMasks.add(validMask(mask) ? bakeTurf(mask) : List.of());
         }
         return List.copyOf(allMasks);
+    }
+
+    private static boolean validMask(int mask) {
+        for (int corner = 0; corner < CORNER_BITS.length; corner++) {
+            if ((mask & CORNER_BITS[corner]) != 0 && (mask & CORNER_EDGES[corner]) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<TurfPatch> bakeTurf(int mask) {
+        float[] xs = cuts((mask & (LawnSlope.WEST | LawnSlope.NW | LawnSlope.SW)) != 0,
+            (mask & (LawnSlope.EAST | LawnSlope.NE | LawnSlope.SE)) != 0);
+        float[] zs = cuts((mask & (LawnSlope.NORTH | LawnSlope.NW | LawnSlope.NE)) != 0,
+            (mask & (LawnSlope.SOUTH | LawnSlope.SW | LawnSlope.SE)) != 0);
+        Point[][] points = new Point[xs.length][zs.length];
+        for (int x = 0; x < xs.length; x++) {
+            for (int z = 0; z < zs.length; z++) {
+                points[x][z] = new Point(xs[x], zs[z], LawnSlope.drop(mask, xs[x], zs[z]));
+            }
+        }
+        List<TurfPatch> patches = new ArrayList<>();
+        for (int x = 0; x < xs.length - 1; x++) {
+            for (int z = 0; z < zs.length - 1; z++) {
+                Point[] cell = {points[x][z], points[x][z + 1], points[x + 1][z + 1], points[x + 1][z]};
+                int corner = cutCorner(mask, xs[x], xs[x + 1], zs[z], zs[z + 1]);
+                if (corner < 0) {
+                    patches.add(patch(cell[0], cell[1], cell[2], cell[3]));
+                } else {
+                    Point tip = cell[corner];
+                    Point next = cell[(corner + 1) & 3];
+                    Point far = cell[(corner + 2) & 3];
+                    Point previous = cell[(corner + 3) & 3];
+                    patches.add(patch(tip, next, previous, previous));
+                    patches.add(patch(far, previous, next, next));
+                }
+            }
+        }
+        return List.copyOf(patches);
+    }
+
+    private static float[] cuts(boolean low, boolean high) {
+        if (low) {
+            return high ? EDGE_BREAKS : new float[] {0, LawnSlope.INSET, 1};
+        }
+        return high ? new float[] {0, 1.0f - LawnSlope.INSET, 1} : new float[] {0, 1};
+    }
+
+    private static int cutCorner(int mask, float x0, float x1, float z0, float z1) {
+        int corner;
+        if (x1 == LawnSlope.INSET && z1 == LawnSlope.INSET) {
+            corner = 0;
+        } else if (x1 == LawnSlope.INSET && z0 == 1.0f - LawnSlope.INSET) {
+            corner = 1;
+        } else if (x0 == 1.0f - LawnSlope.INSET && z0 == 1.0f - LawnSlope.INSET) {
+            corner = 2;
+        } else if (x0 == 1.0f - LawnSlope.INSET && z1 == LawnSlope.INSET) {
+            corner = 3;
+        } else {
+            return -1;
+        }
+        int edges = CORNER_EDGES[corner];
+        return (mask & CORNER_BITS[corner]) != 0 || (mask & edges) == edges ? corner : -1;
+    }
+
+    private static TurfPatch patch(Point a, Point b, Point c, Point d) {
+        float abX = b.x() - a.x();
+        float abY = a.drop() - b.drop();
+        float abZ = b.z() - a.z();
+        float acX = c.x() - a.x();
+        float acY = a.drop() - c.drop();
+        float acZ = c.z() - a.z();
+        float nx = abY * acZ - abZ * acY;
+        float ny = abZ * acX - abX * acZ;
+        float nz = abX * acY - abY * acX;
+        float scale = 1.0f / MathHelper.sqrt(nx * nx + ny * ny + nz * nz);
+        float minimumDrop = Math.min(Math.min(a.drop(), b.drop()), Math.min(c.drop(), d.drop()));
+        return new TurfPatch(List.of(a, b, c, d), nx * scale, ny * scale, nz * scale, minimumDrop);
     }
 
     record TopUv(boolean swapAxes, float uNear, float uFar, float vNear, float vFar) {
@@ -183,7 +300,10 @@ final class LawnSlopeSurface {
     private record Point(float x, float z, float drop) {
     }
 
-    private record TurfPatch(List<Point> points, float normalX, float normalY, float normalZ) {
+    private record TurfPatch(List<Point> points, float normalX, float normalY, float normalZ, float minimumDrop) {
+        boolean hasThickness(float height) {
+            return height > minimumDrop;
+        }
     }
 
 }

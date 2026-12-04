@@ -11,15 +11,17 @@ import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
 import net.fabricmc.fabric.api.renderer.v1.material.BlendMode;
 import net.fabricmc.fabric.api.renderer.v1.material.RenderMaterial;
 import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
-import net.minecraft.client.color.world.BiomeColors;
-import net.minecraft.client.color.world.GrassColors;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.texture.Sprite;
 import net.minecraft.client.util.ModelIdentifier;
 import net.minecraft.client.util.SpriteIdentifier;
 import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.world.BlockRenderView;
 
 public final class BotanikosClient implements ClientModInitializer {
     private static final SpriteIdentifier LAWN_TOP = new SpriteIdentifier(
@@ -30,13 +32,9 @@ public final class BotanikosClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutoutMipped(), Botanikos.MOWED_LAWN, Botanikos.MOWED_LAWN_LAYER);
-        ColorProviderRegistry.BLOCK.register((state, world, pos, tintIndex) -> {
-            if (tintIndex < 0 || tintIndex > 2) {
-                return -1;
-            }
-            return world == null || pos == null ? GrassColors.getDefaultColor() : BiomeColors.getGrassColor(world, pos);
-        }, Botanikos.MOWED_LAWN, Botanikos.MOWED_LAWN_LAYER);
-        ColorProviderRegistry.ITEM.register((stack, tintIndex) -> tintIndex >= 0 && tintIndex <= 2 ? GrassColors.getDefaultColor() : -1,
+        ColorProviderRegistry.BLOCK.register((state, world, pos, tintIndex) -> grassTint(world, pos, tintIndex),
+            Botanikos.MOWED_LAWN, Botanikos.MOWED_LAWN_LAYER);
+        ColorProviderRegistry.ITEM.register((stack, tintIndex) -> grassTint(null, null, tintIndex),
             Botanikos.MOWED_LAWN.asItem(), Botanikos.MOWED_LAWN_LAYER.asItem());
 
         ModelLoadingPlugin.register(context -> {
@@ -73,6 +71,14 @@ public final class BotanikosClient implements ClientModInitializer {
                 return new LawnSurfaceModel(model, facing, bake.textureGetter().apply(LAWN_TOP), frondMaterial, meshes, surfaceY);
             });
         });
+    }
+
+    private static int grassTint(BlockRenderView world, BlockPos pos, int tintIndex) {
+        if (tintIndex < 0 || tintIndex > 2) {
+            return -1;
+        }
+        // The rim, turf and fronds all use the active grass provider, including pack overrides.
+        return MinecraftClient.getInstance().getBlockColors().getColor(Blocks.GRASS_BLOCK.getDefaultState(), world, pos, 0);
     }
 
     private static UnaryOperator<RenderMaterial> cutoutMaterials(Renderer renderer) {

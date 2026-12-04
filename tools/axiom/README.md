@@ -7,7 +7,7 @@
 
 The brush defaults to existing Conquest Grass Block Layers and Botanikos Lawn Layers. It copies the exact layer count from 1 to 8 and preserves waterlogging. **Also mow full grass blocks** adds ordinary grass blocks, including Conquest’s version, and full Botanikos Lawn blocks. These remain full-height Lawn blocks.
 
-The lawn automatically slopes towards a grass surface one eighth of a block lower, including Conquest grass layers just outside the brush stroke. Changing a layer height or undoing a stroke updates the edges as well.
+The lawn automatically bevels exposed edges and corners, including where the terrain drops several layers just outside the brush stroke. A full block supports the lawn like eight layers. Changing a layer height or undoing a stroke updates the edges as well.
 
 Turn on **Also mow other layered blocks** with a tool mask for the materials you want to convert, such as a mixed slope built from several Conquest layer blocks. This option includes any targeted block with a `layers` value from 1 to 8 and makes it dry if the source has no waterlogging property. Dirt, plants, slabs, and stairs stay as they are.
 
