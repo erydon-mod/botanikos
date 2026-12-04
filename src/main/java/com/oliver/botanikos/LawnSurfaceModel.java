@@ -80,7 +80,9 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
                         float v = quad.z(corner);
                         float rootX = swapAxes ? flip(v, reverseV) : flip(u, reverseU);
                         float rootZ = swapAxes ? flip(u, reverseU) : flip(v, reverseV);
-                        drop = Math.max(drop, LawnSlope.drop(mask, rootX, rootZ));
+                        // A blade can reach over the edge. Its bed follows the turf of its owning block.
+                        drop = Math.max(drop, LawnSlope.drop(mask,
+                            MathHelper.clamp(rootX, 0.0f, 1.0f), MathHelper.clamp(rootZ, 0.0f, 1.0f)));
                     }
                     rootY -= drop * dropScale;
                 }

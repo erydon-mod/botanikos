@@ -17,6 +17,8 @@ final class LawnFronds {
     private static final int ATLAS_SLOTS = LawnSurfaceModel.TILE_COUNT * SLOTS_PER_AXIS;
     private static final int MIN_ROOTS = 48;
     private static final int MAX_ROOTS = 54;
+    private static final int TILES = LawnSurfaceModel.TILE_COUNT;
+    private static final float SPACING_RADIUS = 0.25f;
     private static final float[] LEAN_PER_HEIGHT = {
         (float) Math.tan(Math.toRadians(19.0)),
         (float) Math.tan(Math.toRadians(28.0)),
@@ -27,7 +29,8 @@ final class LawnFronds {
     }
 
     static Mesh[] bake(Renderer renderer, Sprite sprite) {
-        Mesh[] tiles = new Mesh[LawnSurfaceModel.TILE_COUNT * LawnSurfaceModel.TILE_COUNT];
+        Root[][] roots = scatterRoots();
+        Mesh[] tiles = new Mesh[roots.length];
         RenderMaterial material = renderer.materialFinder()
             .blendMode(BlendMode.CUTOUT)
             .ambientOcclusion(TriState.FALSE)
@@ -35,13 +38,69 @@ final class LawnFronds {
         for (int tile = 0; tile < tiles.length; tile++) {
             MeshBuilder mesh = renderer.meshBuilder();
             Random random = new Random(0xB074A1C05L + tile * 0x9E3779B9L);
-            bakeTile(mesh.getEmitter(), sprite, material, tile, random);
+            bakeTile(mesh.getEmitter(), sprite, material, tile, random, roots[tile]);
             tiles[tile] = mesh.build();
         }
         return tiles;
     }
 
-    private static void bakeTile(QuadEmitter emitter, Sprite sprite, RenderMaterial material, int tile, Random random) {
+    private record Root(float x, float z) {
+    }
+
+    // Distribute one new root per tile per round. At the outside of the sheet,
+    // the next tile is the first one on the opposite edge of the six-block repeat.
+    private static Root[][] scatterRoots() {
+        Random random = new Random(0xB074A1C05L);
+        Root[][] roots = new Root[TILES * TILES][];
+        for (int tile = 0; tile < roots.length; tile++) {
+            roots[tile] = new Root[MIN_ROOTS + random.nextInt(MAX_ROOTS - MIN_ROOTS + 1)];
+        }
+        for (int round = 0; round < MAX_ROOTS; round++) {
+            int first = random.nextInt(roots.length);
+            for (int index = 0; index < roots.length; index++) {
+                int tile = (first + index) % roots.length;
+                if (round >= roots[tile].length) {
+                    continue;
+                }
+                float bestSpacing = -1.0f;
+                float bestX = 0.0f;
+                float bestZ = 0.0f;
+                for (int attempt = 0; attempt < 12; attempt++) {
+                    float x = random.nextFloat();
+                    float z = random.nextFloat();
+                    float spacing = rootSpacing(roots, tile, x, z);
+                    if (spacing > bestSpacing) {
+                        bestSpacing = spacing;
+                        bestX = x;
+                        bestZ = z;
+                    }
+                }
+                roots[tile][round] = new Root(bestX, bestZ);
+            }
+        }
+        return roots;
+    }
+
+    private static float rootSpacing(Root[][] roots, int tile, float x, float z) {
+        float nearest = SPACING_RADIUS * SPACING_RADIUS;
+        for (int dz = MathHelper.floor(z - SPACING_RADIUS); dz <= MathHelper.floor(z + SPACING_RADIUS); dz++) {
+            int row = Math.floorMod(tile / TILES + dz, TILES) * TILES;
+            for (int dx = MathHelper.floor(x - SPACING_RADIUS); dx <= MathHelper.floor(x + SPACING_RADIUS); dx++) {
+                for (Root other : roots[row + Math.floorMod(tile % TILES + dx, TILES)]) {
+                    if (other == null) {
+                        break;
+                    }
+                    float distX = x - (other.x + dx);
+                    float distZ = z - (other.z + dz);
+                    nearest = Math.min(nearest, distX * distX + distZ * distZ);
+                }
+            }
+        }
+        return nearest;
+    }
+
+    private static void bakeTile(QuadEmitter emitter, Sprite sprite, RenderMaterial material, int tile, Random random,
+                                 Root[] roots) {
         int[] slots = new int[SLOT_COUNT];
         for (int slot = 0; slot < slots.length; slot++) {
             int swap = random.nextInt(slot + 1);
@@ -49,31 +108,8 @@ final class LawnFronds {
             slots[swap] = slot;
         }
 
-        int roots = MIN_ROOTS + random.nextInt(MAX_ROOTS - MIN_ROOTS + 1);
-        float[] rootsX = new float[roots];
-        float[] rootsZ = new float[roots];
-        for (int root = 0; root < roots; root++) {
-            // Pick the most open of several random spots so sprouts are even without forming rows.
-            float bestSpacing = -1.0f;
-            for (int attempt = 0; attempt < 12; attempt++) {
-                float x = 0.045f + 0.91f * random.nextFloat();
-                float z = 0.1f + 0.855f * random.nextFloat();
-                float spacing = Float.POSITIVE_INFINITY;
-                for (int neighbor = 0; neighbor < root; neighbor++) {
-                    float dx = x - rootsX[neighbor];
-                    float dz = z - rootsZ[neighbor];
-                    spacing = Math.min(spacing, dx * dx + dz * dz);
-                }
-                if (spacing > bestSpacing) {
-                    bestSpacing = spacing;
-                    rootsX[root] = x;
-                    rootsZ[root] = z;
-                }
-            }
-        }
-
         int firstPitch = random.nextInt(LEAN_PER_HEIGHT.length);
-        for (int root = 0; root < roots; root++) {
+        for (int root = 0; root < roots.length; root++) {
             float angle = (random.nextFloat() - 0.5f) * 0.87f;
             float dx = MathHelper.cos(angle);
             float dz = MathHelper.sin(angle);
@@ -81,10 +117,11 @@ final class LawnFronds {
             float height = (1.55f + 0.45f * random.nextFloat()) / 16.0f;
             float lean = height * LEAN_PER_HEIGHT[(firstPitch + root) % LEAN_PER_HEIGHT.length];
             int slot = root < SLOT_COUNT ? slots[root] : random.nextInt(SLOT_COUNT);
-            emitCard(emitter, sprite, material, tile, slot, rootsX[root], rootsZ[root], dx, dz, halfWidth, height, lean);
+            Root position = roots[root];
+            emitCard(emitter, sprite, material, tile, slot, position.x, position.z, dx, dz, halfWidth, height, lean);
             if (random.nextFloat() < 0.27f) {
                 int crossedSlot = (slot + 5) % SLOT_COUNT;
-                emitCard(emitter, sprite, material, tile, crossedSlot, rootsX[root], rootsZ[root], -dz, dx,
+                emitCard(emitter, sprite, material, tile, crossedSlot, position.x, position.z, -dz, dx,
                     halfWidth * 0.78f, height * 0.9f, lean * 0.9f);
             }
         }
@@ -92,12 +129,9 @@ final class LawnFronds {
 
     private static void emitCard(QuadEmitter emitter, Sprite sprite, RenderMaterial material, int tile, int slot,
                                  float x, float z, float dx, float dz, float halfWidth, float height, float lean) {
-        // Narrow cards close to an edge to leave room for the tips to lean at their full pitch.
-        float xClearance = Math.min(x, 1.0f - x);
-        float zClearance = Math.min(z - lean, 1.0f - z);
-        float width = Math.min(halfWidth, Math.min(xClearance / Math.abs(dx), zClearance / Math.abs(dz)));
-        float sideX = dx * width;
-        float sideZ = dz * width;
+        // The root owns the whole blade, including the portion leaning over a tile edge.
+        float sideX = dx * halfWidth;
+        float sideZ = dz * halfWidth;
 
         int atlasX = tile % LawnSurfaceModel.TILE_COUNT * SLOTS_PER_AXIS + slot % SLOTS_PER_AXIS;
         int atlasZ = tile / LawnSurfaceModel.TILE_COUNT * SLOTS_PER_AXIS + slot / SLOTS_PER_AXIS;
