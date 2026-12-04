@@ -11,7 +11,9 @@ The lawn automatically bevels exposed edges and corners, including where the ter
 
 Turn on **Also mow other layered blocks** with a tool mask for the materials you want to convert, such as a mixed slope built from several Conquest layer blocks. This option includes targeted blocks with a `layers` value from 1 to 8 and makes the new lawn dry if the source has no waterlogging property. An eight-layer source stays an eight-layer Lawn Layer.
 
-**Also mow other full blocks** converts full cubes such as dirt, stone, glass and double slabs into ordinary full-height Lawn. It starts off and requires Botanikos 0.1.3 or later. The brush checks the placed block’s collision shape, so a single slab, stair or fence is skipped. The same stripe settings apply to layers and full blocks.
+**Also mow other full blocks** starts off. Turn it on to convert dirt, stone, glass and other full cubes into full-height Lawn with the same stripe settings. Double slabs qualify. Single slabs, stairs and fences keep their shape and material.
+
+On Botanikos **0.1.2**, the brush recognises vanilla 1.20.1 cubes, verified Conquest Reforged 1.7.0 blocks, standard tagged double slabs and ERYDON’s tagged full-block family. It skips unfamiliar shapes. From **0.1.3**, the brush can check the placed block’s collision shape directly, including blocks from other mods.
 
 **Exclude ERYDON blocks** starts on and applies to every conversion option. It skips members of the `erydon:erydon_blocks` block tag. Turn it off to include eligible ERYDON blocks in a stroke.
 
