@@ -3,7 +3,7 @@
   "id": "botanikos",
   "version": "${version}",
   "name": "Botanikos",
-  "description": "A directional mowed lawn block for building striped lawns.",
+  "description": "Directional lawn blocks and stackable layers for building striped lawns.",
   "environment": "*",
   "entrypoints": {
     "main": ["com.oliver.botanikos.Botanikos"],

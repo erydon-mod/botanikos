@@ -15,15 +15,29 @@ import net.minecraft.util.Identifier;
 
 public final class Botanikos implements ModInitializer {
     static final Identifier MOWED_LAWN_ID = new Identifier("botanikos", "mowed_lawn");
-    static final Block MOWED_LAWN = new MowedLawnBlock(AbstractBlock.Settings.create()
-        .mapColor(MapColor.PALE_GREEN)
-        .strength(0.6f)
-        .sounds(BlockSoundGroup.GRASS));
+    static final Identifier MOWED_LAWN_LAYER_ID = new Identifier("botanikos", "mowed_lawn_layer");
+    static final Block MOWED_LAWN = new MowedLawnBlock(lawnSettings());
+    static final Block MOWED_LAWN_LAYER = new MowedLawnLayerBlock(lawnSettings().nonOpaque());
 
     @Override
     public void onInitialize() {
-        Registry.register(Registries.BLOCK, MOWED_LAWN_ID, MOWED_LAWN);
-        Item lawnItem = Registry.register(Registries.ITEM, MOWED_LAWN_ID, new BlockItem(MOWED_LAWN, new Item.Settings()));
-        ItemGroupEvents.modifyEntriesEvent(ItemGroups.NATURAL).register(entries -> entries.add(lawnItem));
+        Item lawnItem = registerLawn(MOWED_LAWN_ID, MOWED_LAWN);
+        Item layerItem = registerLawn(MOWED_LAWN_LAYER_ID, MOWED_LAWN_LAYER);
+        ItemGroupEvents.modifyEntriesEvent(ItemGroups.NATURAL).register(entries -> {
+            entries.add(lawnItem);
+            entries.add(layerItem);
+        });
+    }
+
+    private static AbstractBlock.Settings lawnSettings() {
+        return AbstractBlock.Settings.create()
+            .mapColor(MapColor.PALE_GREEN)
+            .strength(0.6f)
+            .sounds(BlockSoundGroup.GRASS);
+    }
+
+    private static Item registerLawn(Identifier id, Block block) {
+        Registry.register(Registries.BLOCK, id, block);
+        return Registry.register(Registries.ITEM, id, new BlockItem(block, new Item.Settings()));
     }
 }

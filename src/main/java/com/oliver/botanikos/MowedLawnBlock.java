@@ -9,7 +9,7 @@ import net.minecraft.util.BlockMirror;
 import net.minecraft.util.BlockRotation;
 import net.minecraft.util.math.Direction;
 
-public final class MowedLawnBlock extends HorizontalFacingBlock {
+public class MowedLawnBlock extends HorizontalFacingBlock {
     public MowedLawnBlock(Settings settings) {
         super(settings);
         setDefaultState(getStateManager().getDefaultState().with(FACING, Direction.NORTH));

@@ -1,6 +1,9 @@
 package com.oliver.botanikos;
 
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import net.fabricmc.fabric.api.renderer.v1.material.RenderMaterial;
+import net.fabricmc.fabric.api.renderer.v1.mesh.Mesh;
 import net.fabricmc.fabric.api.renderer.v1.model.ForwardingBakedModel;
 import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
 import net.minecraft.block.BlockState;
@@ -13,17 +16,36 @@ import net.minecraft.util.math.random.Random;
 import net.minecraft.world.BlockRenderView;
 
 final class LawnSurfaceModel extends ForwardingBakedModel {
-    private static final int TILE_COUNT = 6;
+    static final int TILE_COUNT = 6;
 
     private final RenderContext.QuadTransform[] tileTransforms = new RenderContext.QuadTransform[TILE_COUNT * TILE_COUNT];
+    private final Mesh[] frondMeshes;
+    private final int[] frondTiles = new int[TILE_COUNT * TILE_COUNT];
+    private final RenderContext.QuadTransform placeFronds;
 
-    LawnSurfaceModel(BakedModel model, Direction facing, Sprite sprite) {
+    LawnSurfaceModel(BakedModel model, Direction facing, Sprite sprite, UnaryOperator<RenderMaterial> frondMaterial,
+                     Mesh[] frondMeshes, float surfaceY) {
         wrapped = model;
+        this.frondMeshes = frondMeshes;
         boolean swapAxes = facing == Direction.EAST || facing == Direction.WEST;
         boolean reverseU = facing == Direction.SOUTH || facing == Direction.WEST;
         boolean reverseV = facing == Direction.SOUTH || facing == Direction.EAST;
         float[] uEdges = tileEdges(sprite.getMinU(), sprite.getMaxU());
         float[] vEdges = tileEdges(sprite.getMinV(), sprite.getMaxV());
+
+        placeFronds = quad -> {
+            for (int vertex = 0; vertex < 4; vertex++) {
+                float east = quad.x(vertex);
+                float south = quad.z(vertex);
+                float x = swapAxes ? (reverseV ? 1.0f - south : south) : (reverseU ? 1.0f - east : east);
+                float z = swapAxes ? (reverseU ? 1.0f - east : east) : (reverseV ? 1.0f - south : south);
+                quad.pos(vertex, x, quad.y(vertex) + surfaceY, z);
+            }
+            if (surfaceY == 1.0f) {
+                quad.cullFace(Direction.UP);
+            }
+            return true;
+        };
 
         // Select tiles and corners in the same coordinate system as the rotated artwork.
         for (int z = 0; z < TILE_COUNT; z++) {
@@ -41,8 +63,15 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
                 float vNear = vEdges[tileV + (reverseV ? 1 : 0)];
                 float vFar = vEdges[tileV + (reverseV ? 0 : 1)];
 
-                tileTransforms[z * TILE_COUNT + x] = quad -> {
-                    if (quad.colorIndex() == 1 && quad.cullFace() == Direction.UP) {
+                int worldTile = z * TILE_COUNT + x;
+                frondTiles[worldTile] = tileV * TILE_COUNT + tileU;
+                tileTransforms[worldTile] = quad -> {
+                    if (quad.colorIndex() == 2) {
+                        if (frondMeshes != null) {
+                            return false;
+                        }
+                        quad.material(frondMaterial.apply(quad.material()));
+                    } else if (quad.colorIndex() == 1 && quad.lightFace() == Direction.UP) {
                         for (int vertex = 0; vertex < 4; vertex++) {
                             boolean east = quad.x(vertex) > 0.5f;
                             boolean south = quad.z(vertex) > 0.5f;
@@ -67,11 +96,20 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
                                Supplier<Random> randomSupplier, RenderContext context) {
         int x = Math.floorMod(pos.getX(), TILE_COUNT);
         int z = Math.floorMod(pos.getZ(), TILE_COUNT);
-        context.pushTransform(tileTransforms[z * TILE_COUNT + x]);
+        int worldTile = z * TILE_COUNT + x;
+        context.pushTransform(tileTransforms[worldTile]);
         try {
             super.emitBlockQuads(world, state, pos, randomSupplier, context);
         } finally {
             context.popTransform();
+        }
+        if (frondMeshes != null) {
+            context.pushTransform(placeFronds);
+            try {
+                frondMeshes[frondTiles[worldTile]].outputTo(context.getEmitter());
+            } finally {
+                context.popTransform();
+            }
         }
     }
 

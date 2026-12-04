@@ -5,69 +5,106 @@
     "top": "botanikos:block/mowed_lawn_top",
     "soil": "botanikos:block/mowed_lawn_soil",
     "edge": "botanikos:block/mowed_lawn_edge",
-    "blades": "botanikos:block/mowed_lawn_blades"
+    "blades": "botanikos:block/mowed_lawn_blades",
+    "blade_profiles": "botanikos:block/mowed_lawn_blades_profile"
   },
   "elements": [
     {
       "from": [0, 0, 0],
       "to": [16, 16, 16],
       "faces": {
-        "down":  { "texture": "#soil", "cullface": "down" },
-        "up":    { "texture": "#top", "cullface": "up", "tintindex": 1, "uv": [0, 0, 2.6666667, 2.6666667] },
-        "north": { "texture": "#soil", "cullface": "north" },
-        "east":  { "texture": "#soil", "cullface": "east" },
-        "south": { "texture": "#soil", "cullface": "south" },
-        "west":  { "texture": "#soil", "cullface": "west" }
+        "down": {"texture": "#soil", "cullface": "down"},
+        "up": {"texture": "#top", "cullface": "up", "tintindex": 1, "uv": [0, 0, 2.6666667, 2.6666667]},
+        "north": {"texture": "#soil", "cullface": "north"},
+        "east": {"texture": "#soil", "cullface": "east"},
+        "south": {"texture": "#soil", "cullface": "south"},
+        "west": {"texture": "#soil", "cullface": "west"}
       }
     },
     {
       "from": [0, 0, 0],
       "to": [16, 16, 16],
       "faces": {
-        "north": { "texture": "#edge", "cullface": "north", "tintindex": 0 },
-        "east":  { "texture": "#edge", "cullface": "east", "tintindex": 0 },
-        "south": { "texture": "#edge", "cullface": "south", "tintindex": 0 },
-        "west":  { "texture": "#edge", "cullface": "west", "tintindex": 0 }
+        "north": {"texture": "#edge", "cullface": "north", "tintindex": 0},
+        "east": {"texture": "#edge", "cullface": "east", "tintindex": 0},
+        "south": {"texture": "#edge", "cullface": "south", "tintindex": 0},
+        "west": {"texture": "#edge", "cullface": "west", "tintindex": 0}
       }
     },
     {
-      "from": [0, 16, 2.25],
-      "to": [16, 17.4, 2.25],
-      "rotation": { "origin": [8, 16, 2.25], "axis": "x", "angle": -45 },
+      "from": [0, 15.97, 2.25],
+      "to": [16, 18.02, 2.25],
+      "rotation": {"origin": [8, 16, 2.25], "axis": "x", "angle": -22.5},
       "shade": false,
       "faces": {
-        "north": { "texture": "#blades", "uv": [16, 0, 0, 4], "cullface": "up", "tintindex": 0 },
-        "south": { "texture": "#blades", "uv": [0, 0, 16, 4], "cullface": "up", "tintindex": 0 }
+        "north": {"texture": "#blades", "cullface": "up", "tintindex": 2, "uv": [16, 0, 0, 4]},
+        "south": {"texture": "#blades", "cullface": "up", "tintindex": 2, "uv": [0, 0, 16, 4]}
       }
     },
     {
-      "from": [0, 16, 6.25],
-      "to": [16, 17.4, 6.25],
-      "rotation": { "origin": [8, 16, 6.25], "axis": "x", "angle": -45 },
+      "from": [0, 15.97, 6.25],
+      "to": [16, 18.02, 6.25],
+      "rotation": {"origin": [8, 16, 6.25], "axis": "x", "angle": -22.5},
       "shade": false,
       "faces": {
-        "north": { "texture": "#blades", "uv": [16, 4, 0, 8], "cullface": "up", "tintindex": 0 },
-        "south": { "texture": "#blades", "uv": [0, 4, 16, 8], "cullface": "up", "tintindex": 0 }
+        "north": {"texture": "#blades", "cullface": "up", "tintindex": 2, "uv": [16, 4, 0, 8]},
+        "south": {"texture": "#blades", "cullface": "up", "tintindex": 2, "uv": [0, 4, 16, 8]}
       }
     },
     {
-      "from": [0, 16, 10.25],
-      "to": [16, 17.4, 10.25],
-      "rotation": { "origin": [8, 16, 10.25], "axis": "x", "angle": -45 },
+      "from": [0, 15.97, 10.25],
+      "to": [16, 18.02, 10.25],
+      "rotation": {"origin": [8, 16, 10.25], "axis": "x", "angle": -22.5},
       "shade": false,
       "faces": {
-        "north": { "texture": "#blades", "uv": [16, 8, 0, 12], "cullface": "up", "tintindex": 0 },
-        "south": { "texture": "#blades", "uv": [0, 8, 16, 12], "cullface": "up", "tintindex": 0 }
+        "north": {"texture": "#blades", "cullface": "up", "tintindex": 2, "uv": [16, 8, 0, 12]},
+        "south": {"texture": "#blades", "cullface": "up", "tintindex": 2, "uv": [0, 8, 16, 12]}
       }
     },
     {
-      "from": [0, 16, 14.25],
-      "to": [16, 17.4, 14.25],
-      "rotation": { "origin": [8, 16, 14.25], "axis": "x", "angle": -45 },
+      "from": [0, 15.97, 14.25],
+      "to": [16, 18.02, 14.25],
+      "rotation": {"origin": [8, 16, 14.25], "axis": "x", "angle": -22.5},
       "shade": false,
       "faces": {
-        "north": { "texture": "#blades", "uv": [16, 12, 0, 16], "cullface": "up", "tintindex": 0 },
-        "south": { "texture": "#blades", "uv": [0, 12, 16, 16], "cullface": "up", "tintindex": 0 }
+        "north": {"texture": "#blades", "cullface": "up", "tintindex": 2, "uv": [16, 12, 0, 16]},
+        "south": {"texture": "#blades", "cullface": "up", "tintindex": 2, "uv": [0, 12, 16, 16]}
+      }
+    },
+    {
+      "from": [1.5, 15.97, 0],
+      "to": [1.5, 17.8, 16],
+      "shade": false,
+      "faces": {
+        "east": {"texture": "#blade_profiles", "cullface": "up", "tintindex": 2, "uv": [16, 0, 0, 4]},
+        "west": {"texture": "#blade_profiles", "cullface": "up", "tintindex": 2, "uv": [0, 0, 16, 4]}
+      }
+    },
+    {
+      "from": [5.5, 15.97, 0],
+      "to": [5.5, 17.8, 16],
+      "shade": false,
+      "faces": {
+        "east": {"texture": "#blade_profiles", "cullface": "up", "tintindex": 2, "uv": [16, 4, 0, 8]},
+        "west": {"texture": "#blade_profiles", "cullface": "up", "tintindex": 2, "uv": [0, 4, 16, 8]}
+      }
+    },
+    {
+      "from": [9.5, 15.97, 0],
+      "to": [9.5, 17.8, 16],
+      "shade": false,
+      "faces": {
+        "east": {"texture": "#blade_profiles", "cullface": "up", "tintindex": 2, "uv": [16, 8, 0, 12]},
+        "west": {"texture": "#blade_profiles", "cullface": "up", "tintindex": 2, "uv": [0, 8, 16, 12]}
+      }
+    },
+    {
+      "from": [13.5, 15.97, 0],
+      "to": [13.5, 17.8, 16],
+      "shade": false,
+      "faces": {
+        "east": {"texture": "#blade_profiles", "cullface": "up", "tintindex": 2, "uv": [16, 12, 0, 16]},
+        "west": {"texture": "#blade_profiles", "cullface": "up", "tintindex": 2, "uv": [0, 12, 16, 16]}
       }
     }
   ]

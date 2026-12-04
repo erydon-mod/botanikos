@@ -1,8 +1,8 @@
 # Botanikos 0.1.0
 
-Botanikos adds **Mowed Lawn**, a decorative grass block for Fabric on Minecraft 1.20.1. It has short, raised blades arranged in rows and a seamless six-by-six surface pattern with 64×64 pixels per block.
+Botanikos adds **Lawn** and **Lawn Layer** to Fabric on Minecraft 1.20.1. They use the biome’s grass colour, short, raised blades that lean in the direction you place them. The surface and the scattered blade layout repeat together across six by six blocks, at 64×64 pixels per block.
 
-Find **Mowed Lawn** in Creative under **Natural Blocks**, or use `/give @s botanikos:mowed_lawn`. Place a row while facing one direction, then turn around and place the next row to make alternating stripes. The lawn picks up the local biome’s grass colour.
+Find both in Creative under **Natural Blocks**. Place one row facing forward, then turn around for the next row to make alternating stripes. **Lawn Layer** starts at one eighth of a block. Place more layers on top to increase the height up to a full block while keeping the original direction. Layers can also be waterlogged.
 
 Put the JAR in the profile’s `mods` folder with Fabric Loader 0.16.10 or later and Fabric API 0.92.11+1.20.1 or later for Minecraft 1.20.1. For multiplayer, install it on the server and each client.
 

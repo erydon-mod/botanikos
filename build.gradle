@@ -27,6 +27,56 @@ tasks.withType(JavaCompile).configureEach {
     options.release = 17
 }
 
+// Derive all layer heights from the authored full block so their surface and blade fallback stay aligned.
+def lawnModel = layout.projectDirectory.file(
+    'src/main/resources/assets/botanikos/models/block/mowed_lawn.json'
+)
+def layerModelDirectory = layout.buildDirectory.dir('generated/lawn-layer-resources')
+def generateLawnLayerModels = tasks.register('generateLawnLayerModels') {
+    inputs.file(lawnModel)
+    outputs.dir(layerModelDirectory)
+
+    doLast {
+        def modelText = lawnModel.asFile.getText('UTF-8')
+        def modelsDirectory = layerModelDirectory.get().dir('assets/botanikos/models/block').asFile
+        modelsDirectory.mkdirs()
+        for (int layer = 1; layer <= 8; layer++) {
+            int height = layer * 2
+            int offset = height - 16
+            def model = new groovy.json.JsonSlurper().parseText(modelText)
+            model.textures.layer_rim = 'botanikos:block/mowed_lawn_layer_rim'
+
+            // The layer's exposed sides are grass right down to its underside.
+            def base = model.elements[0]
+            base.to[1] = height
+            for (String side : ['north', 'east', 'south', 'west']) {
+                base.faces[side].texture = '#layer_rim'
+                base.faces[side].tintindex = 0
+                base.faces[side].uv = [0, 16 - height, 16, 16]
+            }
+            if (height < 16) {
+                base.faces.up.remove('cullface')
+            }
+            model.elements.remove(1)
+
+            for (def blades : model.elements.drop(1)) {
+                blades.from[1] += offset
+                blades.to[1] += offset
+                if (blades.rotation != null) {
+                    blades.rotation.origin[1] += offset
+                }
+                if (height < 16) {
+                    blades.faces.values().each { it.remove('cullface') }
+                }
+            }
+
+            def json = groovy.json.JsonOutput.toJson(model)
+            new File(modelsDirectory, "mowed_lawn_layer_${layer}.json").setText(json + '\n', 'UTF-8')
+        }
+    }
+}
+sourceSets.main.resources.srcDir(generateLawnLayerModels)
+
 processResources {
     inputs.property 'version', version
     inputs.property 'minecraft_version', minecraft_version
