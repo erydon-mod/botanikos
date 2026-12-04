@@ -34,12 +34,20 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
         float[] vEdges = tileEdges(sprite.getMinV(), sprite.getMaxV());
 
         placeFronds = quad -> {
+            float normalU = quad.normalX(0);
+            float normalY = quad.normalY(0);
+            float normalV = quad.normalZ(0);
+            float turnedU = reverseU ? -normalU : normalU;
+            float turnedV = reverseV ? -normalV : normalV;
+            float normalX = swapAxes ? turnedV : turnedU;
+            float normalZ = swapAxes ? turnedU : turnedV;
             for (int vertex = 0; vertex < 4; vertex++) {
                 float east = quad.x(vertex);
                 float south = quad.z(vertex);
                 float x = swapAxes ? (reverseV ? 1.0f - south : south) : (reverseU ? 1.0f - east : east);
                 float z = swapAxes ? (reverseU ? 1.0f - east : east) : (reverseV ? 1.0f - south : south);
                 quad.pos(vertex, x, quad.y(vertex) + surfaceY, z);
+                quad.normal(vertex, normalX, normalY, normalZ);
             }
             if (surfaceY == 1.0f) {
                 quad.cullFace(Direction.UP);

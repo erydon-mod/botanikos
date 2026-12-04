@@ -20,7 +20,6 @@ import net.minecraft.client.util.SpriteIdentifier;
 import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.MathHelper;
 
 public final class BotanikosClient implements ClientModInitializer {
     private static final SpriteIdentifier LAWN_TOP = new SpriteIdentifier(
@@ -35,18 +34,9 @@ public final class BotanikosClient implements ClientModInitializer {
             if (tintIndex < 0 || tintIndex > 2) {
                 return -1;
             }
-            int grassColor = world == null || pos == null ? GrassColors.getDefaultColor() : BiomeColors.getGrassColor(world, pos);
-            if (tintIndex == 0) {
-                return grassColor;
-            }
-            Direction facing = state.get(MowedLawnBlock.FACING);
-            return shadeGrass(grassColor, facing == Direction.SOUTH || facing == Direction.WEST ? 0.88f : 1.04f);
+            return world == null || pos == null ? GrassColors.getDefaultColor() : BiomeColors.getGrassColor(world, pos);
         }, Botanikos.MOWED_LAWN, Botanikos.MOWED_LAWN_LAYER);
-        ColorProviderRegistry.ITEM.register((stack, tintIndex) -> switch (tintIndex) {
-            case 0 -> GrassColors.getDefaultColor();
-            case 1, 2 -> shadeGrass(GrassColors.getDefaultColor(), 1.04f);
-            default -> -1;
-        },
+        ColorProviderRegistry.ITEM.register((stack, tintIndex) -> tintIndex >= 0 && tintIndex <= 2 ? GrassColors.getDefaultColor() : -1,
             Botanikos.MOWED_LAWN.asItem(), Botanikos.MOWED_LAWN_LAYER.asItem());
 
         ModelLoadingPlugin.register(context -> {
@@ -94,10 +84,4 @@ public final class BotanikosClient implements ClientModInitializer {
             original -> renderer.materialFinder().copyFrom(original).blendMode(BlendMode.CUTOUT).find());
     }
 
-    private static int shadeGrass(int color, float brightness) {
-        int red = MathHelper.clamp(Math.round(((color >> 16) & 255) * brightness), 0, 255);
-        int green = MathHelper.clamp(Math.round(((color >> 8) & 255) * brightness), 0, 255);
-        int blue = MathHelper.clamp(Math.round((color & 255) * brightness), 0, 255);
-        return (red << 16) | (green << 8) | blue;
-    }
 }
