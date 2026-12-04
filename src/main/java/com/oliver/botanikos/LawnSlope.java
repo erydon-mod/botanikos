@@ -2,6 +2,7 @@ package com.oliver.botanikos;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.block.enums.SlabType;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.tag.TagKey;
@@ -136,7 +137,7 @@ final class LawnSlope {
             return 0;
         }
         if (state.contains(Properties.LAYERS)) {
-            return state.get(Properties.LAYERS);
+            return isFullWidthLayer(view, pos, state) ? state.get(Properties.LAYERS) : 0;
         }
         if (state.contains(Properties.SLAB_TYPE)) {
             return switch (state.get(Properties.SLAB_TYPE)) {
@@ -155,9 +156,22 @@ final class LawnSlope {
     }
 
     private static boolean coversSurface(BlockView view, BlockPos pos, BlockState state) {
-        // A layer can cover the turf even when its lowest state has no collision, as with snow.
-        return !state.isAir() && (state.contains(Properties.LAYERS) || state.isIn(Tags.FULL_GROUND)
-            || state.isSideSolidFullSquare(view, pos, Direction.DOWN));
+        // A thin layer such as snow can cover the turf even without collision.
+        return !state.isAir() && (state.isIn(Tags.FULL_GROUND)
+            || state.isSideSolidFullSquare(view, pos, Direction.DOWN)
+            || isFullWidthLayer(view, pos, state));
+    }
+
+    static boolean isFullWidthLayer(BlockView view, BlockPos pos, BlockState state) {
+        // Plant offset and vertical layer states can also carry LAYERS without filling the ground footprint.
+        return state.isOf(Botanikos.MOWED_LAWN_LAYER) || state.isOf(Blocks.SNOW)
+            || (state.contains(Properties.LAYERS)
+            && !state.getCollisionShape(view, pos).isEmpty()
+            && hasFullLowerFace(view, pos, state));
+    }
+
+    static boolean hasFullLowerFace(BlockView view, BlockPos pos, BlockState state) {
+        return Block.isFaceFullSquare(state.getCullingShape(view, pos), Direction.DOWN);
     }
 
     private static final class Tags {

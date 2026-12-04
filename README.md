@@ -1,4 +1,4 @@
-# Botanikos 0.1.3
+# Botanikos 0.1.4
 
 Botanikos adds **Lawn** and **Lawn Layer** to Fabric on Minecraft 1.20.1. Both blocks use the biome’s grass colour and have short, raised blades that lean in the direction you place them at three different angles. The surface and the scattered blade layout repeat together across six by six blocks, at 64×64 pixels per block.
 
