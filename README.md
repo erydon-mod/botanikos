@@ -1,4 +1,4 @@
-# Botanikos 0.1.2
+# Botanikos 0.1.3
 
 Botanikos adds **Lawn** and **Lawn Layer** to Fabric on Minecraft 1.20.1. Both blocks use the biome’s grass colour and have short, raised blades that lean in the direction you place them at three different angles. The surface and the scattered blade layout repeat together across six by six blocks, at 64×64 pixels per block.
 
@@ -8,7 +8,7 @@ Where the neighbouring terrain is lower or the edge opens onto air, the top eigh
 
 The turf, raised blades and grass rim sample the active grass block colour at their position. They follow the biome grass colormap, resource-pack overrides to the grass colour provider and the client’s biome blending setting. The soil keeps its own colour.
 
-Use the [Axiom mowing brush](tools/axiom/README.md) to mow existing layered grass in strips and keep each block’s height and waterlogging. The edges update automatically when you paint or change the neighbouring terrain.
+Use the [Axiom mowing brush](tools/axiom/README.md) to mow existing layered grass in strips and keep each layer’s height and waterlogging. You can also convert other full blocks into Lawn and exclude ERYDON-tagged blocks. The edges update automatically when you paint or change the neighbouring terrain.
 
 Put the JAR in the profile’s `mods` folder with Fabric Loader 0.16.10 or later and Fabric API 0.92.11+1.20.1 or later for Minecraft 1.20.1. Clients running Sodium 0.5.x also need Indium for the slopes and directional fronds. For multiplayer, install Botanikos on the server and each client.
 

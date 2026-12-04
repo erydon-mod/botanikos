@@ -9,6 +9,10 @@ The brush defaults to existing Conquest Grass Block Layers and Botanikos Lawn La
 
 The lawn automatically bevels exposed edges and corners, including where the terrain drops several layers just outside the brush stroke. A full block supports the lawn like eight layers. Changing a layer height or undoing a stroke updates the edges as well.
 
-Turn on **Also mow other layered blocks** with a tool mask for the materials you want to convert, such as a mixed slope built from several Conquest layer blocks. This option includes any targeted block with a `layers` value from 1 to 8 and makes it dry if the source has no waterlogging property. Dirt, plants, slabs, and stairs stay as they are.
+Turn on **Also mow other layered blocks** with a tool mask for the materials you want to convert, such as a mixed slope built from several Conquest layer blocks. This option includes targeted blocks with a `layers` value from 1 to 8 and makes the new lawn dry if the source has no waterlogging property. An eight-layer source stays an eight-layer Lawn Layer.
+
+**Also mow other full blocks** converts full cubes such as dirt, stone, glass and double slabs into ordinary full-height Lawn. It starts off and requires Botanikos 0.1.3 or later. The brush checks the placed block’s collision shape, so a single slab, stair or fence is skipped. The same stripe settings apply to layers and full blocks.
+
+**Exclude ERYDON blocks** starts on and applies to every conversion option. It skips members of the `erydon:erydon_blocks` block tag. Turn it off to include eligible ERYDON blocks in a stroke.
 
 Keep the same stripe settings across passes and the pattern will line up at every height. For example, with both widths at `3`, north-south stripes, a start coordinate of `0`, and a forward stripe first, X coordinates `0` to `2` face north, `3` to `5` face south, and `-3` to `-1` face south.

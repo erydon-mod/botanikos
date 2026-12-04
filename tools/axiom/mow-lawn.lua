@@ -6,6 +6,8 @@ local stripeStart = $int(Stripe start coordinate,0,-64,64)$
 local reverseFirst = $boolean(Start with a reverse stripe,false)$
 local alsoMowFull = $boolean(Also mow full grass blocks,false)$
 local alsoMowOtherLayers = $boolean(Also mow other layered blocks,false)$
+local mowFullCubes = $boolean(Also mow other full blocks,false)$
+local excludeErydon = $boolean(Exclude ERYDON blocks,true)$
 
 local botanikos = blocks.botanikos
 if not botanikos then return end
@@ -16,13 +18,23 @@ local lawnLayer = botanikos.mowed_lawn_layer
 local conquestLayer = blocks.conquest and blocks.conquest.grass_block_layer
 local isGrassLayer = currentBlock == lawnLayer or currentBlock == conquestLayer
 local isFullGrass = alsoMowFull and (currentBlock == blocks.grass_block or currentBlock == botanikos.mowed_lawn)
-if not (isGrassLayer or isFullGrass or alsoMowOtherLayers) then return end
+if not (isGrassLayer or isFullGrass or alsoMowOtherLayers or mowFullCubes) then return end
 
 local currentState = getBlockState(x, y, z)
-local layers
-if not isFullGrass then
-    layers = tonumber(getBlockProperty(currentState, "layers"))
+if excludeErydon and blocks.erydon and isBlockTagged(currentState, "erydon:erydon_blocks") then return end
+
+-- Even at eight layers, a layer keeps its identity and waterlogging.
+local layers = getBlockProperty(currentState, "layers")
+if layers ~= nil then
+    if not (isGrassLayer or alsoMowOtherLayers) then return end
+    layers = tonumber(layers)
     if not lawnLayer or not layers or layers < 1 or layers > 8 or layers % 1 ~= 0 then return end
+elseif not isFullGrass then
+    if not mowFullCubes then return end
+    if not botanikosIsFullCube then
+        error("Also mow other full blocks requires Botanikos 0.1.3 or later.")
+    end
+    if not botanikosIsFullCube(x, y, z) then return end
 end
 
 -- Count across the rows using world coordinates, including west/north of zero.

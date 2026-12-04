@@ -32,6 +32,7 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
     private final RenderContext.QuadTransform[] placeFronds = new RenderContext.QuadTransform[LawnSlopeSurface.MASK_COUNT];
     private final RenderMaterial slopeMaterial;
     private final float surfaceY;
+    private final float dropScale;
     private final int layers;
 
     LawnSurfaceModel(BakedModel model, Direction facing, Sprite sprite, UnaryOperator<RenderMaterial> frondMaterial,
@@ -39,6 +40,7 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
         wrapped = model;
         this.frondMeshes = frondMeshes;
         this.surfaceY = surfaceY;
+        dropScale = LawnSlopeSurface.dropScale(surfaceY);
         layers = Math.round(surfaceY / LawnSlope.STEP_HEIGHT);
         Renderer renderer = RendererAccess.INSTANCE.getRenderer();
         slopeMaterial = renderer == null ? null : renderer.materialFinder()
@@ -54,7 +56,6 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
                 continue;
             }
             int mask = slope;
-            boolean cutTip = LawnSlopeSurface.cutsUnderside(mask, surfaceY);
             placeFronds[slope] = quad -> {
                 float normalU = quad.normalX(0);
                 float normalY = quad.normalY(0);
@@ -67,20 +68,14 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
                 if (mask != 0) {
                     // Bed the full root edge into the turf. Both faces move together and retain their pitch.
                     float drop = 0.0f;
-                    boolean rootOnCutTip = cutTip;
                     for (int corner = 0; corner < 2; corner++) {
                         float u = quad.x(corner);
                         float v = quad.z(corner);
                         float rootX = swapAxes ? flip(v, reverseV) : flip(u, reverseU);
                         float rootZ = swapAxes ? flip(u, reverseU) : flip(v, reverseV);
-                        float endpointDrop = LawnSlope.drop(mask, rootX, rootZ);
-                        rootOnCutTip &= endpointDrop >= surfaceY;
-                        drop = Math.max(drop, endpointDrop);
+                        drop = Math.max(drop, LawnSlope.drop(mask, rootX, rootZ));
                     }
-                    if (rootOnCutTip) {
-                        return false;
-                    }
-                    rootY -= drop;
+                    rootY -= drop * dropScale;
                 }
                 for (int vertex = 0; vertex < 4; vertex++) {
                     float east = quad.x(vertex);
@@ -149,7 +144,6 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
         int z = Math.floorMod(pos.getZ(), TILE_COUNT);
         int worldTile = z * TILE_COUNT + x;
         int mask = slopeMaterial == null ? 0 : LawnSlope.mask(world, pos, layers);
-        boolean cutBottom = LawnSlopeSurface.cutsUnderside(mask, surfaceY);
         boolean buriedFronds = surfaceY == 1.0f && mask == 0 && (context.isFaceCulled(Direction.UP)
             || world.getBlockState(pos.up()).contains(Properties.LAYERS));
         RenderContext.QuadTransform tileTransform = tileTransforms[worldTile];
@@ -159,14 +153,13 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
                     for (int vertex = 0; vertex < 4; vertex++) {
                         float vx = quad.x(vertex);
                         float vz = quad.z(vertex);
-                        quad.pos(vertex, vx, quad.y(vertex) - LawnSlope.drop(mask, vx, vz), vz);
+                        quad.pos(vertex, vx, quad.y(vertex) - LawnSlope.drop(mask, vx, vz) * dropScale, vz);
                     }
                     quad.cullFace(null);
                 }
             } else {
                 Direction side = quad.cullFace();
                 if ((quad.colorIndex() == 1 && quad.lightFace() == Direction.UP)
-                    || (cutBottom && side == Direction.DOWN)
                     || (side != null && side.getAxis().isHorizontal() && LawnSlopeSurface.variesFromFlat(mask, side))) {
                     return false;
                 }
@@ -180,11 +173,6 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
         }
         if (mask != 0) {
             emitGrade(world, state, pos, randomSupplier, context, mask, tileUvs[worldTile]);
-            if (cutBottom && !context.isFaceCulled(Direction.DOWN)) {
-                for (BakedQuad quad : getQuads(state, Direction.DOWN, randomSupplier.get())) {
-                    LawnSlopeSurface.emitBottom(context.getEmitter(), quad, slopeMaterial, mask, surfaceY);
-                }
-            }
         } else if (slopeMaterial != null && state.isOf(Botanikos.MOWED_LAWN)) {
             restoreExposedFlatSides(world, state, pos, randomSupplier, context);
         }

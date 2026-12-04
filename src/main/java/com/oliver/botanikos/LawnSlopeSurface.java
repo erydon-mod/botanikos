@@ -11,6 +11,8 @@ import net.minecraft.util.math.MathHelper;
 final class LawnSlopeSurface {
     static final int MASK_COUNT = 256;
     static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
+    // Leave a real 1/256-block turf skin above the underside throughout a one-layer grade.
+    private static final float THIN_LAYER_DROP_SCALE = (LawnSlope.STEP_HEIGHT - 1.0f / 256.0f) / LawnSlope.STEP_HEIGHT;
     private static final float[] EDGE_BREAKS = {0.0f, LawnSlope.INSET, 1.0f - LawnSlope.INSET, 1.0f};
     // Corner order follows an upward-facing quad.
     private static final int[] CORNER_BITS = {LawnSlope.NW, LawnSlope.SW, LawnSlope.SE, LawnSlope.NE};
@@ -35,16 +37,8 @@ final class LawnSlopeSurface {
         return !TURF.get(mask).isEmpty();
     }
 
-    static boolean cutsUnderside(int mask, float height) {
-        if (height != LawnSlope.STEP_HEIGHT) {
-            return false;
-        }
-        for (int edges : CORNER_EDGES) {
-            if ((mask & edges) == edges) {
-                return true;
-            }
-        }
-        return false;
+    static float dropScale(float height) {
+        return height == LawnSlope.STEP_HEIGHT ? THIN_LAYER_DROP_SCALE : 1.0f;
     }
 
     static boolean variesFromFlat(int mask, Direction side) {
@@ -61,57 +55,27 @@ final class LawnSlopeSurface {
 
     static void emitTop(QuadEmitter emitter, BakedQuad source, RenderMaterial material,
                         int mask, float height, TopUv uv) {
+        float scale = dropScale(height);
         for (TurfPatch patch : TURF.get(mask)) {
-            if (!patch.hasThickness(height)) {
-                continue;
-            }
+            Normal normal = scale == 1.0f ? patch.normal() : patch.thinLayerNormal();
             emitter.fromVanilla(source, material, null);
             emitter.nominalFace(Direction.UP);
             for (int vertex = 0; vertex < 4; vertex++) {
                 Point point = patch.points().get(vertex);
-                emitter.pos(vertex, point.x(), height - point.drop(), point.z());
+                emitter.pos(vertex, point.x(), height - point.drop() * scale, point.z());
                 emitter.uv(vertex, uv.u(point.x(), point.z()), uv.v(point.x(), point.z()));
-                emitter.normal(vertex, patch.normalX(), patch.normalY(), patch.normalZ());
+                emitter.normal(vertex, normal.x(), normal.y(), normal.z());
             }
             emitter.emit();
         }
-    }
-
-    static void emitBottom(QuadEmitter emitter, BakedQuad source, RenderMaterial material, int mask, float height) {
-        emitter.fromVanilla(source, material, Direction.DOWN);
-        float[] uv = new float[8];
-        for (int vertex = 0; vertex < 4; vertex++) {
-            int corner = (emitter.x(vertex) > 0.5f ? 1 : 0) | (emitter.z(vertex) > 0.5f ? 2 : 0);
-            uv[corner * 2] = emitter.u(vertex);
-            uv[corner * 2 + 1] = emitter.v(vertex);
-        }
-        for (TurfPatch patch : TURF.get(mask)) {
-            if (!patch.hasThickness(height)) {
-                continue;
-            }
-            emitter.fromVanilla(source, material, Direction.DOWN);
-            emitter.nominalFace(Direction.DOWN);
-            for (int vertex = 0; vertex < 4; vertex++) {
-                // Swap each adjacent pair to reverse winding and keep any repeated triangle corner last.
-                Point point = patch.points().get(vertex ^ 1);
-                emitter.pos(vertex, point.x(), 0.0f, point.z());
-                emitter.uv(vertex, bottomUv(uv, 0, point), bottomUv(uv, 1, point));
-                emitter.normal(vertex, 0.0f, -1.0f, 0.0f);
-            }
-            emitter.emit();
-        }
-    }
-
-    private static float bottomUv(float[] uv, int coordinate, Point point) {
-        float north = MathHelper.lerp(point.x(), uv[coordinate], uv[coordinate + 2]);
-        float south = MathHelper.lerp(point.x(), uv[coordinate + 4], uv[coordinate + 6]);
-        return MathHelper.lerp(point.z(), north, south);
     }
 
     static void emitSide(QuadEmitter emitter, BakedQuad source, RenderMaterial material, Direction side,
                          float height, int mask, float neighborHeight, int neighborMask, float offset) {
         emitter.fromVanilla(source, material, null);
         boolean alongX = side.getAxis() == Direction.Axis.Z;
+        float scale = dropScale(height);
+        float neighborScale = dropScale(neighborHeight);
         float u0 = 0.0f;
         float u1 = 0.0f;
         float vBottom = 0.0f;
@@ -133,10 +97,10 @@ final class LawnSlopeSurface {
         for (int segment = 0; segment < EDGE_BREAKS.length - 1; segment++) {
             float start = EDGE_BREAKS[segment];
             float end = EDGE_BREAKS[segment + 1];
-            float upperStart = height - edgeDrop(mask, side, start);
-            float upperEnd = height - edgeDrop(mask, side, end);
-            float lowerStart = Math.max(0.0f, neighborHeight - edgeDrop(neighborMask, side.getOpposite(), start));
-            float lowerEnd = Math.max(0.0f, neighborHeight - edgeDrop(neighborMask, side.getOpposite(), end));
+            float upperStart = height - edgeDrop(mask, side, start) * scale;
+            float upperEnd = height - edgeDrop(mask, side, end) * scale;
+            float lowerStart = Math.max(0.0f, neighborHeight - edgeDrop(neighborMask, side.getOpposite(), start) * neighborScale);
+            float lowerEnd = Math.max(0.0f, neighborHeight - edgeDrop(neighborMask, side.getOpposite(), end) * neighborScale);
             float startThickness = upperStart - lowerStart;
             float endThickness = upperEnd - lowerEnd;
             if (startThickness <= 0.0f && endThickness <= 0.0f) {
@@ -282,9 +246,13 @@ final class LawnSlopeSurface {
         float nx = abY * acZ - abZ * acY;
         float ny = abZ * acX - abX * acZ;
         float nz = abX * acY - abY * acX;
-        float scale = 1.0f / MathHelper.sqrt(nx * nx + ny * ny + nz * nz);
-        float minimumDrop = Math.min(Math.min(a.drop(), b.drop()), Math.min(c.drop(), d.drop()));
-        return new TurfPatch(List.of(a, b, c, d), nx * scale, ny * scale, nz * scale, minimumDrop);
+        return new TurfPatch(List.of(a, b, c, d), unitNormal(nx, ny, nz),
+            unitNormal(nx * THIN_LAYER_DROP_SCALE, ny, nz * THIN_LAYER_DROP_SCALE));
+    }
+
+    private static Normal unitNormal(float x, float y, float z) {
+        float inverseLength = 1.0f / MathHelper.sqrt(x * x + y * y + z * z);
+        return new Normal(x * inverseLength, y * inverseLength, z * inverseLength);
     }
 
     record TopUv(boolean swapAxes, float uNear, float uFar, float vNear, float vFar) {
@@ -300,10 +268,10 @@ final class LawnSlopeSurface {
     private record Point(float x, float z, float drop) {
     }
 
-    private record TurfPatch(List<Point> points, float normalX, float normalY, float normalZ, float minimumDrop) {
-        boolean hasThickness(float height) {
-            return height > minimumDrop;
-        }
+    private record TurfPatch(List<Point> points, Normal normal, Normal thinLayerNormal) {
+    }
+
+    private record Normal(float x, float y, float z) {
     }
 
 }

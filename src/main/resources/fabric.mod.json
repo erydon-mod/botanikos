@@ -5,6 +5,9 @@
   "name": "Botanikos",
   "description": "Directional lawn blocks and stackable layers for building striped lawns.",
   "environment": "*",
+  "mixins": [
+    { "config": "botanikos.axiom.mixins.json", "environment": "client" }
+  ],
   "entrypoints": {
     "main": ["com.oliver.botanikos.Botanikos"],
     "client": ["com.oliver.botanikos.BotanikosClient"]
