@@ -8,6 +8,8 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkSectionPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.BlockView;
 import net.minecraft.world.RaycastContext;
@@ -34,7 +36,7 @@ public final class TopiaryRaycast {
         return VANILLA_PASS.get() == context && isOverhangingPlant(state);
     }
 
-    static boolean isOverhangingPlant(BlockState state) {
+    public static boolean isOverhangingPlant(BlockState state) {
         return TopiaryBlock.isCrownAnchor(state)
             || state.getBlock() instanceof BoxEdgingBlock && state.get(BoxEdgingBlock.LAYERS) < 8;
     }
@@ -54,37 +56,55 @@ public final class TopiaryRaycast {
             }
         }
 
-        Vec3d stop = vanilla.getPos();
-        if (context.getStart().equals(stop)) {
-            return vanilla;
+        return findCloser(world, context.getStart(), context.getEnd(), vanilla, false);
+    }
+
+    /** For editors that provide a nearest ordinary hit from their own block traversal. */
+    public static BlockHitResult findCloser(World world, Vec3d start, Vec3d end, BlockHitResult original) {
+        return findCloser(world, start, end, original, true);
+    }
+
+    private static BlockHitResult findCloser(World world, Vec3d start, Vec3d end, BlockHitResult original,
+                                             boolean stopAtUnloaded) {
+        Vec3d stop = original == null ? end : original.getPos();
+        if (start.equals(stop)) {
+            return original;
         }
-        Search search = new Search(world, context, vanilla);
-        return BlockView.raycast(context.getStart(), stop, search, Search::visit, cursor -> cursor.best);
+        Search search = new Search(world, start, end, original, stopAtUnloaded);
+        BlockHitResult result = BlockView.raycast(start, stop, search, Search::visit, cursor -> cursor.best);
+        return result == null || result.getType() == HitResult.Type.MISS ? original : result;
     }
 
     private static final class Search {
         private final World world;
         private final Vec3d start;
         private final Vec3d end;
+        private final boolean stopAtUnloaded;
         // Null values remember loaded sections without crowns as well as unavailable sections.
         private final Long2ObjectOpenHashMap<ChunkSection> sections = new Long2ObjectOpenHashMap<>(8);
         private LongOpenHashSet tested;
         private long windowMin = Long.MIN_VALUE;
         private long windowMax = Long.MIN_VALUE;
         private boolean windowHasCrowns;
+        private long traversedChunk = Long.MIN_VALUE;
+        private boolean traversedChunkLoaded;
         private BlockHitResult best;
         private double bestDistance;
 
-        Search(World world, RaycastContext context, BlockHitResult vanilla) {
+        Search(World world, Vec3d start, Vec3d end, BlockHitResult original, boolean stopAtUnloaded) {
             this.world = world;
-            start = context.getStart();
-            end = context.getEnd();
-            best = vanilla;
-            bestDistance = vanilla.getType() == HitResult.Type.MISS
-                ? Double.POSITIVE_INFINITY : start.squaredDistanceTo(vanilla.getPos());
+            this.start = start;
+            this.end = end;
+            this.stopAtUnloaded = stopAtUnloaded;
+            best = original;
+            bestDistance = original == null || original.getType() == HitResult.Type.MISS
+                ? Double.POSITIVE_INFINITY : start.squaredDistanceTo(original.getPos());
         }
 
         BlockHitResult visit(BlockPos cell) {
+            if (stopAtUnloaded && (world.isOutOfHeightLimit(cell.getY()) || !isTraversable(cell))) {
+                return BlockHitResult.createMissed(start, Direction.UP, cell.toImmutable());
+            }
             // The crown may cross a cell sideways, two cells upward, or one cell down on a low planting bed.
             int minX = cell.getX() - 1;
             int minY = cell.getY() - 2;
@@ -105,7 +125,18 @@ public final class TopiaryRaycast {
                 }
             }
             // A candidate discovered early in the adjacent-cell search can lie past later candidates.
-            return inCell(best.getPos(), cell) ? best : null;
+            return best != null && inCell(best.getPos(), cell) ? best : null;
+        }
+
+        private boolean isTraversable(BlockPos cell) {
+            int x = ChunkSectionPos.getSectionCoord(cell.getX());
+            int z = ChunkSectionPos.getSectionCoord(cell.getZ());
+            long key = ChunkPos.toLong(x, z);
+            if (key != traversedChunk) {
+                traversedChunk = key;
+                traversedChunkLoaded = world.getChunkManager().getWorldChunk(x, z) != null;
+            }
+            return traversedChunkLoaded;
         }
 
         private boolean hasCrowns(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {

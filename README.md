@@ -20,6 +20,8 @@ Each species has one item. Right-click a placed ball with a matching item to cyc
 
 Sneak and use a matching topiary item on top of a crown to stack another ball. A different species can be placed on top with a regular right-click. The upper ball's stem extends one eighth of a block into the lower crown. Choose the size of each lower ball before stacking so the trunks stay joined.
 
+Minecraft and Axiom use the same outline to select the hedge and topiary on a low layer. A closer wall or the ground still takes precedence.
+
 The IDs are `botanikos:topiary_ball_buxus` and `botanikos:topiary_ball_yew`. Existing medium and large balls move to the matching size state when their chunks load.
 
 ### Lawn
