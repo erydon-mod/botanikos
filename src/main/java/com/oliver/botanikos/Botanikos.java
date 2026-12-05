@@ -22,22 +22,18 @@ public final class Botanikos implements ModInitializer {
     static final Block MOWED_LAWN = new MowedLawnBlock(lawnSettings());
     static final Block MOWED_LAWN_LAYER = new MowedLawnLayerBlock(lawnSettings().nonOpaque());
     static final Block BOX_EDGING = new BoxEdgingBlock(AbstractBlock.Settings.create().mapColor(MapColor.GREEN)
-        .strength(0.35f).nonOpaque().sounds(BlockSoundGroup.AZALEA_LEAVES));
+        .strength(0.35f).noCollision().nonOpaque().sounds(BlockSoundGroup.AZALEA_LEAVES));
 
     @Override
     public void onInitialize() {
         LegacyTopiary.register();
         Item lawnItem = registerBlockItem(MOWED_LAWN_ID, MOWED_LAWN);
         Item layerItem = registerBlockItem(MOWED_LAWN_LAYER_ID, MOWED_LAWN_LAYER);
-        Item boxEdgingItem = registerBlockItem(BOX_EDGING_ID, BOX_EDGING);
-        List<Item> topiaryItems = List.of(
-            registerTopiary("topiary_ball_buxus", new TopiaryBlock(topiarySettings(MapColor.GREEN))),
-            registerTopiary("topiary_ball_buxus_medium", new TopiaryBlock.Medium(topiarySettings(MapColor.GREEN))),
-            registerTopiary("topiary_ball_buxus_large", new TopiaryBlock.Large(topiarySettings(MapColor.GREEN))),
-            registerTopiary("topiary_ball_yew", new TopiaryBlock(topiarySettings(MapColor.DARK_GREEN))),
-            registerTopiary("topiary_ball_yew_medium", new TopiaryBlock.Medium(topiarySettings(MapColor.DARK_GREEN))),
-            registerTopiary("topiary_ball_yew_large", new TopiaryBlock.Large(topiarySettings(MapColor.DARK_GREEN)))
-        );
+        Registry.register(Registries.BLOCK, BOX_EDGING_ID, BOX_EDGING);
+        Item boxEdgingItem = Registry.register(Registries.ITEM, BOX_EDGING_ID,
+            new PlantingSurface.PlantedItem(BOX_EDGING, new Item.Settings()));
+        List<Item> topiaryItems = List.of(registerTopiary("topiary_ball_buxus", MapColor.GREEN),
+            registerTopiary("topiary_ball_yew", MapColor.DARK_GREEN));
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.NATURAL).register(entries -> {
             entries.add(lawnItem);
             entries.add(layerItem);
@@ -63,9 +59,19 @@ public final class Botanikos implements ModInitializer {
             .nonOpaque().noCollision().sounds(BlockSoundGroup.AZALEA_LEAVES).pistonBehavior(PistonBehavior.BLOCK);
     }
 
-    private static Item registerTopiary(String name, TopiaryBlock block) {
+    private static Item registerTopiary(String name, MapColor color) {
+        TopiaryBlock block = new TopiaryBlock(topiarySettings(color));
         Identifier id = new Identifier("botanikos", name);
         Registry.register(Registries.BLOCK, id, block);
-        return Registry.register(Registries.ITEM, id, new TopiaryBlockItem(block, new Item.Settings()));
+        Item item = Registry.register(Registries.ITEM, id, new TopiaryBlockItem(block, new Item.Settings()));
+        registerLegacyTopiary(name + "_medium", new TopiaryBlock.Medium(topiarySettings(color), block));
+        registerLegacyTopiary(name + "_large", new TopiaryBlock.Large(topiarySettings(color), block));
+        return item;
+    }
+
+    private static void registerLegacyTopiary(String name, TopiaryBlock block) {
+        Identifier id = new Identifier("botanikos", name);
+        Registry.register(Registries.BLOCK, id, block);
+        Registry.register(Registries.ITEM, id, new TopiaryBlockItem.LegacyItem(block, new Item.Settings()));
     }
 }

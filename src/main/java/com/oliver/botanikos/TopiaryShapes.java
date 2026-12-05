@@ -8,7 +8,9 @@ final class TopiaryShapes {
     private static final int SLICES = 8;
     private static final double SLICE = 1.0 / SLICES;
     private static final VoxelShape[][] SHAPES = {build(1), build(2), build(3)};
+    private static final VoxelShape[] ASSEMBLED = {forPart(1, 0), assemble(2), assemble(3)};
     private static final VoxelShape[][] WHOLE = {{}, wholeShapes(2), wholeShapes(3)};
+    private static final VoxelShape[][] PLANTED = {plantedShapes(1), plantedShapes(2), plantedShapes(3)};
 
     private TopiaryShapes() {
     }
@@ -21,17 +23,34 @@ final class TopiaryShapes {
         return WHOLE[size - 1][corner];
     }
 
+    static VoxelShape planted(int size, int layers) {
+        return PLANTED[size - 1][layers - 1];
+    }
+
+    private static VoxelShape[] plantedShapes(int size) {
+        VoxelShape[] shapes = new VoxelShape[8];
+        float horizontal = TopiaryDimensions.anchorHorizontalOffset(size);
+        for (int layer = 1; layer <= shapes.length; layer++) {
+            shapes[layer - 1] = ASSEMBLED[size - 1].offset(horizontal, TopiaryDimensions.anchorVerticalOffset(layer), horizontal);
+        }
+        return shapes;
+    }
+
     private static VoxelShape[] wholeShapes(int size) {
+        VoxelShape shape = ASSEMBLED[size - 1];
+        if (size == 3) {
+            return new VoxelShape[]{shape.offset(-1, 0, -1)};
+        }
+        return new VoxelShape[]{shape, shape.offset(-1, 0, 0), shape.offset(0, 0, -1), shape.offset(-1, 0, -1)};
+    }
+
+    private static VoxelShape assemble(int size) {
         VoxelShape shape = VoxelShapes.empty();
         for (int part = 0; part < size * size * size; part++) {
             shape = VoxelShapes.combine(shape, forPart(size, part).offset(part % size, part / (size * size),
                 part / size % size), BooleanBiFunction.OR);
         }
-        shape = shape.simplify();
-        if (size == 3) {
-            return new VoxelShape[]{shape.offset(-1, 0, -1)};
-        }
-        return new VoxelShape[]{shape, shape.offset(-1, 0, 0), shape.offset(0, 0, -1), shape.offset(-1, 0, -1)};
+        return shape.simplify();
     }
 
     private static VoxelShape[] build(int size) {

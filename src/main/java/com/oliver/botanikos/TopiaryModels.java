@@ -1,11 +1,13 @@
 package com.oliver.botanikos;
 
+import com.google.common.base.Suppliers;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry;
@@ -42,7 +44,7 @@ final class TopiaryModels {
         ColorProviderRegistry.ITEM.register((stack, shade) -> shade * 0x00010101, blocks);
 
         ModelLoadingPlugin.register(context -> {
-            Map<Variant, List<List<TopiaryMesh.Face>>> meshes = new ConcurrentHashMap<>();
+            Map<MeshKey, List<List<TopiaryMesh.Face>>> meshes = new ConcurrentHashMap<>();
             context.modifyModelAfterBake().register((original, bake) -> {
                 if (original == null || !(bake.id() instanceof ModelIdentifier id) || !id.getNamespace().equals(NAMESPACE)) {
                     return original;
@@ -52,31 +54,60 @@ final class TopiaryModels {
                     return original;
                 }
                 boolean inventory = id.getVariant().equals("inventory");
-                int part = inventory || variant.size == 1 ? 0 : Integer.parseInt(id.getVariant().substring("part=".length()));
+                String state = id.getVariant();
+                boolean canonical = variant.legacySize == 0;
+                int size = canonical ? (inventory ? 1 : value(state, "size")) : variant.legacySize;
+                int layers = canonical && !inventory ? value(state, "layers") : 8;
+                int part = canonical || inventory ? -1 : value(state, "part");
                 Sprite leaves = bake.textureGetter().apply(variant.leaves);
                 Sprite sprigs = bake.textureGetter().apply(variant.sprigs);
                 Sprite stem = bake.textureGetter().apply(STEM);
-                List<List<TopiaryMesh.Face>> mesh = meshes.computeIfAbsent(variant,
-                    key -> TopiaryMesh.build(key.size, key.species));
-                List<BakedQuad> quads = new ArrayList<>();
-                int partCount = variant.size * variant.size * variant.size;
-                if (inventory || part >= partCount) {
-                    float scale = inventory ? 1.0f / variant.size : 1.0f;
-                    int corner = part - partCount;
-                    int x = inventory ? 0 : variant.size == 3 ? 1 : corner % 2;
-                    int z = inventory ? 0 : variant.size == 3 ? 1 : corner / 2;
-                    for (int cell = 0; cell < mesh.size(); cell++) {
-                        bakeFaces(quads, mesh.get(cell), leaves, sprigs, stem, cell % variant.size - x,
-                            cell / (variant.size * variant.size), cell / variant.size % variant.size - z,
-                            scale, inventory);
-                    }
-                } else {
-                    bakeFaces(quads, mesh.get(part), leaves, sprigs, stem, 0, 0, 0, 1.0f, false);
-                }
-                return new Model(List.copyOf(quads), leaves, original.getTransformation(), original.getOverrides(),
+                // Only bake the vertical offsets that are actually rendered.
+                Supplier<List<BakedQuad>> quads = Suppliers.memoize(() -> {
+                    List<List<TopiaryMesh.Face>> mesh = meshes.computeIfAbsent(new MeshKey(size, variant.species),
+                        key -> TopiaryMesh.build(key.size, key.species));
+                    return assemble(mesh, size, layers, part, canonical, inventory, leaves, sprigs, stem);
+                });
+                return new Model(quads, leaves, original.getTransformation(), original.getOverrides(),
                     original.isSideLit());
             });
         });
+    }
+
+    private static int value(String variant, String key) {
+        int start = variant.indexOf(key + "=") + key.length() + 1;
+        int end = variant.indexOf(',', start);
+        return Integer.parseInt(variant, start, end < 0 ? variant.length() : end, 10);
+    }
+
+    private static List<BakedQuad> assemble(List<List<TopiaryMesh.Face>> mesh, int size, int layers, int part,
+                                             boolean canonical, boolean inventory, Sprite leaves, Sprite sprigs, Sprite stem) {
+        List<BakedQuad> quads = new ArrayList<>();
+        int partCount = mesh.size();
+        if (!canonical && !inventory && part < partCount) {
+            bakeFaces(quads, mesh.get(part), leaves, sprigs, stem, 0, 0, 0, 1.0f, false);
+            return List.copyOf(quads);
+        }
+        int corner = part - partCount;
+        float x = 0;
+        float y = 0;
+        float z = 0;
+        float scale = 1;
+        if (inventory) {
+            scale = 1.0f / size;
+        } else if (canonical) {
+            x = TopiaryDimensions.anchorHorizontalOffset(size);
+            y = TopiaryDimensions.anchorVerticalOffset(layers);
+            z = x;
+        } else {
+            x = size == 3 ? -1 : -(corner % 2);
+            z = size == 3 ? -1 : -(corner / 2);
+        }
+        for (int cell = 0; cell < partCount; cell++) {
+            bakeFaces(quads, mesh.get(cell), leaves, sprigs, stem, cell % size + x,
+                cell / (size * size) + y, cell / size % size + z, scale, inventory);
+        }
+        return List.copyOf(quads);
     }
 
     private static Map<String, Variant> variants() {
@@ -86,7 +117,7 @@ final class TopiaryModels {
             SpriteIdentifier leaves = sprite("topiary_" + name);
             SpriteIdentifier sprigs = sprite("topiary_" + name + "_sprig");
             String base = "topiary_ball_" + name;
-            variants.put(base, new Variant(1, species, leaves, sprigs));
+            variants.put(base, new Variant(0, species, leaves, sprigs));
             variants.put(base + "_medium", new Variant(2, species, leaves, sprigs));
             variants.put(base + "_large", new Variant(3, species, leaves, sprigs));
         }
@@ -98,7 +129,7 @@ final class TopiaryModels {
     }
 
     private static void bakeFaces(List<BakedQuad> quads, List<TopiaryMesh.Face> faces, Sprite leaves, Sprite sprigs, Sprite stem,
-                                  int offsetX, int offsetY, int offsetZ, float scale, boolean inventory) {
+                                  float offsetX, float offsetY, float offsetZ, float scale, boolean inventory) {
         for (TopiaryMesh.Face face : faces) {
             TopiaryMesh.Vec normal = face.normal();
             Sprite sprite = face.stem() ? stem : face.sprig() ? sprigs : leaves;
@@ -112,7 +143,7 @@ final class TopiaryModels {
     }
 
     static BakedQuad bakeFace(TopiaryMesh.Vertex a, TopiaryMesh.Vertex b, TopiaryMesh.Vertex c, TopiaryMesh.Vertex d,
-                              Sprite sprite, TopiaryMesh.Vec normal, int x, int y, int z, float scale, int tint) {
+                              Sprite sprite, TopiaryMesh.Vec normal, float x, float y, float z, float scale, int tint) {
         int[] data = new int[32];
         int packedNormal = packNormal(normal.x()) | packNormal(normal.y()) << 8 | packNormal(normal.z()) << 16;
         boolean vertexShade = tint < 0;
@@ -129,7 +160,7 @@ final class TopiaryModels {
     }
 
     private static void bakeVertex(int[] data, int index, TopiaryMesh.Vertex vertex, Sprite sprite, int normal,
-                                    int x, int y, int z, float scale, boolean vertexShade) {
+                                    float x, float y, float z, float scale, boolean vertexShade) {
         TopiaryMesh.Vec position = vertex.position();
         data[index] = Float.floatToRawIntBits((x + position.x()) * scale);
         data[index + 1] = Float.floatToRawIntBits((y + position.y()) * scale);
@@ -145,14 +176,17 @@ final class TopiaryModels {
         return MathHelper.clamp(MathHelper.lerp(fraction, low, high), Math.nextUp(low), Math.nextDown(high));
     }
 
-    private record Variant(int size, TopiaryMesh.Species species, SpriteIdentifier leaves, SpriteIdentifier sprigs) {
+    private record Variant(int legacySize, TopiaryMesh.Species species, SpriteIdentifier leaves, SpriteIdentifier sprigs) {
     }
 
-    private record Model(List<BakedQuad> quads, Sprite getParticleSprite, ModelTransformation getTransformation,
+    private record MeshKey(int size, TopiaryMesh.Species species) {
+    }
+
+    private record Model(Supplier<List<BakedQuad>> quads, Sprite getParticleSprite, ModelTransformation getTransformation,
                          ModelOverrideList getOverrides, boolean isSideLit) implements BakedModel {
         @Override
         public List<BakedQuad> getQuads(BlockState state, Direction side, Random random) {
-            return side == null ? quads : List.of();
+            return side == null ? quads.get() : List.of();
         }
 
         @Override

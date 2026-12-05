@@ -31,7 +31,7 @@ public final class TopiaryInteraction {
         }
         ServerWorld world = player.getServerWorld();
         BlockPos anchor = BlockPos.ofFloored(center);
-        if (!world.isChunkLoaded(anchor) || !TopiaryBlock.isCrownAnchor(world.getBlockState(anchor))) {
+        if (!world.isChunkLoaded(anchor) || !TopiaryRaycast.isOverhangingPlant(world.getBlockState(anchor))) {
             return center;
         }
         Vec3d direction = clicked == null ? player.getRotationVec(1.0f) : clicked.subtract(eye).normalize();

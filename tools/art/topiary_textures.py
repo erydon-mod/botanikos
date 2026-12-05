@@ -11,10 +11,10 @@ TEXTURES = Path(__file__).resolve().parents[2] / "src/main/resources/assets/bota
 
 # Colours run from the interior of a clipped shoot to the waxy new growth.
 PALETTES = {
-    "buxus": [(15, 32, 25), (24, 48, 33), (36, 67, 42), (52, 86, 49),
-              (72, 105, 57), (98, 126, 66), (131, 151, 82), (160, 173, 106)],
-    "yew": [(18, 29, 24), (28, 43, 32), (39, 58, 39), (51, 73, 46),
-            (68, 88, 53), (89, 104, 63), (111, 120, 77)],
+    "buxus": [(13, 27, 19), (20, 38, 25), (28, 53, 31), (38, 69, 37),
+              (53, 83, 44), (74, 103, 52), (102, 127, 66), (135, 155, 90)],
+    "yew": [(13, 22, 19), (20, 32, 24), (29, 44, 30), (38, 56, 35),
+            (51, 70, 42), (67, 86, 52), (88, 102, 66)],
 }
 
 
@@ -90,33 +90,43 @@ def yew_shoot(rng, side, start, axis, length, pairs, needle, light, spacing):
 
 def repeat_stamp(tile, sprite, x, y):
     half = sprite.width // 2
-    for dx in (-64, 0, 64):
-        for dy in (-64, 0, 64):
-            tile.alpha_composite(sprite, (x + dx - half, y + dy - half))
+    left, top = x - half, y - half
+    shifts = []
+    for start in (left, top):
+        offsets = [0]
+        if start < 0:
+            offsets.append(tile.width)
+        if start + sprite.width > tile.width:
+            offsets.append(-tile.width)
+        shifts.append(offsets)
+    for dx in shifts[0]:
+        for dy in shifts[1]:
+            tile.alpha_composite(sprite, (left + dx, top + dy))
 
 
-def centres(rng, grid):
+def centres(rng, grid, pixels):
     # Layers of growth overlap. Give the outermost leaves enough space that
     # their neighbours read as separate blades, including at tile boundaries.
-    anchors = [(round((cx + rng.uniform(0.17, 0.83)) * 64 / grid),
-                round((cy + rng.uniform(0.17, 0.83)) * 64 / grid))
+    anchors = [(round((cx + rng.uniform(0.17, 0.83)) * pixels / grid),
+                round((cy + rng.uniform(0.17, 0.83)) * pixels / grid))
                for cy in range(grid) for cx in range(grid)]
     rng.shuffle(anchors)
     return anchors
 
 
-def foliage(species, rng):
-    tile = Image.new("RGBA", (64, 64))
+def foliage(species, rng, blocks=1):
+    pixels = 64 * blocks
+    tile = Image.new("RGBA", (pixels, pixels))
     if species == "buxus":
         # Each shoot has bare space around its opposite leaf pairs. This is
         # where the player sees the next shoot farther inside the shrub.
-        for grid, reach, tone in [(5, 5.9, 2.7), (6, 6.6, 3.85)]:
-            for x, y in centres(rng, grid):
+        for grid, reach, tone in [(7, 4.25, 2.7), (8, 4.85, 3.85)]:
+            for x, y in centres(rng, grid * blocks, pixels):
                 sprite = Image.new("RGBA", (32, 32))
                 draw = ImageDraw.Draw(sprite)
                 axis = rng.uniform(-pi, pi)
-                base = point(16, 16, axis, -2.3)
-                tip = point(16, 16, axis, 2.3)
+                base = point(16, 16, axis, -1.7)
+                tip = point(16, 16, axis, 1.7)
                 draw.line((base, tip), fill=colour("buxus", tone - 1.5))
                 box_pair(draw, rng, *base, axis, 1.38, reach, tone + rng.uniform(-0.45, 0.4))
                 box_pair(draw, rng, *tip, axis + rng.uniform(-0.40, 0.40), 0.98, reach * 0.86,
@@ -124,7 +134,7 @@ def foliage(species, rng):
                 repeat_stamp(tile, sprite, x, y)
     else:
         for grid, length, pairs, needle, tone in [(4, 12, 5, 4.8, 2.65), (6, 14, 6, 5.6, 3.65)]:
-            for x, y in centres(rng, grid):
+            for x, y in centres(rng, grid * blocks, pixels):
                 axis = rng.uniform(-pi, pi)
                 start = point(16, 16, axis, -length / 2)
                 sprite = yew_shoot(rng, 32, start, axis, length, pairs, needle,
@@ -196,3 +206,4 @@ if __name__ == "__main__":
         foliage(name, rng).save(TEXTURES / f"topiary_{name}.png", optimize=True)
         sprigs(name, rng).save(TEXTURES / f"topiary_{name}_sprig.png", optimize=True)
     stem(Random(95481)).save(TEXTURES / "topiary_stem.png", optimize=True)
+    foliage("buxus", Random(167043), blocks=6).save(TEXTURES / "box_edging_repeat.png", optimize=True)

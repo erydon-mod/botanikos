@@ -1,17 +1,25 @@
 package com.oliver.botanikos;
 
+import java.util.List;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ShapeContext;
+import net.minecraft.client.item.TooltipContext;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemPlacementContext;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.StateManager;
 import net.minecraft.state.property.IntProperty;
+import net.minecraft.state.property.Properties;
+import net.minecraft.text.Text;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.BlockMirror;
 import net.minecraft.util.BlockRotation;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.util.shape.VoxelShapes;
@@ -19,20 +27,25 @@ import net.minecraft.world.BlockView;
 import net.minecraft.world.World;
 
 class TopiaryBlock extends Block {
+    static final IntProperty SIZE = IntProperty.of("size", 1, 3);
+    static final IntProperty LAYERS = Properties.LAYERS;
     // Earlier saves store a block for every cell. New values describe the single planting block.
     private static final IntProperty MEDIUM_PART = IntProperty.of("part", 0, 11);
     private static final IntProperty LARGE_PART = IntProperty.of("part", 0, 27);
 
-    private final int size;
+    private final int legacySize;
+    private final TopiaryBlock canonical;
 
     TopiaryBlock(Settings settings) {
-        this(settings, 1);
+        this(settings, 1, null);
     }
 
-    private TopiaryBlock(Settings settings, int size) {
+    private TopiaryBlock(Settings settings, int legacySize, TopiaryBlock canonical) {
         super(settings);
-        this.size = size;
-        setDefaultState(stateForPart(size == 1 ? 0 : partCount()));
+        this.legacySize = legacySize;
+        this.canonical = canonical == null ? this : canonical;
+        setDefaultState(legacySize == 1 ? getStateManager().getDefaultState().with(SIZE, 1).with(LAYERS, 8)
+            : stateForPart(partCount()));
     }
 
     IntProperty partProperty() {
@@ -44,11 +57,13 @@ class TopiaryBlock extends Block {
         IntProperty property = partProperty();
         if (property != null) {
             builder.add(property);
+        } else {
+            builder.add(SIZE, LAYERS);
         }
     }
 
     int partCount() {
-        return size * size * size;
+        return legacySize * legacySize * legacySize;
     }
 
     BlockState stateForPart(int part) {
@@ -68,30 +83,54 @@ class TopiaryBlock extends Block {
 
     @Override
     public BlockState getPlacementState(ItemPlacementContext context) {
-        if (context.getBlockPos().getY() + size > context.getWorld().getTopY()) {
-            return null;
-        }
-        if (size != 2) {
-            return getDefaultState();
-        }
+        World world = context.getWorld();
+        BlockPos pos = context.getBlockPos();
+        return pos.getY() + legacySize <= world.getTopY() ? plantedState(world, pos, legacySize) : null;
+    }
 
-        Direction facing = context.getHorizontalPlayerFacing();
-        BlockPos target = context.getBlockPos();
-        Vec3d hit = context.getHitPos();
-        // The clicked row stays nearest the player. On the cross-axis use the nearer corner of the hit cell.
-        int x = facing.getAxis() == Direction.Axis.X ? (facing == Direction.WEST ? 1 : 0)
-            : (hit.x - target.getX() < 0.5 ? 1 : 0);
-        int z = facing.getAxis() == Direction.Axis.Z ? (facing == Direction.NORTH ? 1 : 0)
-            : (hit.z - target.getZ() < 0.5 ? 1 : 0);
-        return stateForPart(partCount() + partIndex(x, 0, z));
+    private BlockState plantedState(BlockView world, BlockPos pos, int size) {
+        return canonical.getDefaultState().with(SIZE, size).with(LAYERS, PlantingSurface.layersUnder(world, pos));
+    }
+
+    TopiaryBlock canonicalBlock() {
+        return canonical;
+    }
+
+    @Override
+    public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand,
+                              BlockHitResult hit) {
+        TopiaryBlock held = TopiaryBlockItem.heldPlant(player.getStackInHand(hand).getItem());
+        if (this != canonical || held == null || held.canonical != this) {
+            return ActionResult.PASS;
+        }
+        int availableSizes = Math.min(3, world.getTopY() - pos.getY());
+        int nextSize = state.get(SIZE) % availableSizes + 1;
+        if (!world.isClient && player.canModifyAt(world, pos)) {
+            world.setBlockState(pos, state.with(SIZE, nextSize), Block.NOTIFY_ALL);
+        }
+        return ActionResult.success(world.isClient);
+    }
+
+    @Override
+    public void appendTooltip(ItemStack stack, BlockView world, List<Text> tooltip, TooltipContext context) {
+        if (this == canonical) {
+            tooltip.add(Text.translatable("tooltip.botanikos.topiary.resize").formatted(Formatting.GRAY));
+        }
+    }
+
+    @Override
+    public ItemStack getPickStack(BlockView world, BlockPos pos, BlockState state) {
+        return new ItemStack(canonical);
     }
 
     @Override
     public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-        if (isCrownAnchor(state)) {
-            return TopiaryShapes.whole(size, part(state) - partCount());
+        if (this == canonical) {
+            return TopiaryShapes.planted(state.get(SIZE), state.get(LAYERS));
         }
-        return TopiaryShapes.forPart(size, part(state));
+        int part = part(state);
+        return part >= partCount() ? TopiaryShapes.whole(legacySize, part - partCount())
+            : TopiaryShapes.forPart(legacySize, part);
     }
 
     @Override
@@ -100,12 +139,16 @@ class TopiaryBlock extends Block {
     }
 
     static boolean isCrownAnchor(BlockState state) {
-        return state.getBlock() instanceof TopiaryBlock plant && plant.size > 1
-            && plant.part(state) >= plant.partCount();
+        return state.getBlock() instanceof TopiaryBlock plant && (plant == plant.canonical
+            ? state.get(SIZE) > 1 || state.get(LAYERS) < 8 : plant.part(state) >= plant.partCount());
+    }
+
+    static boolean isLegacyState(BlockState state) {
+        return state.getBlock() instanceof TopiaryBlock plant && plant != plant.canonical;
     }
 
     static boolean isLegacyPart(BlockState state) {
-        return state.getBlock() instanceof TopiaryBlock plant && plant.size > 1
+        return state.getBlock() instanceof TopiaryBlock plant && plant != plant.canonical
             && plant.part(state) < plant.partCount();
     }
 
@@ -116,18 +159,18 @@ class TopiaryBlock extends Block {
 
     @Override
     public void onStateReplaced(BlockState state, World world, BlockPos pos, BlockState replacement, boolean moved) {
-        if (!world.isClient && isLegacyPart(state) && !replacement.isOf(this)) {
+        if (!world.isClient && isLegacyPart(state) && !replacement.isOf(this) && !replacement.isOf(canonical)) {
             int part = part(state);
             BlockPos origin = origin(pos, state);
             if (part == 0) {
                 // Only the removed origin dismantles its peers. Their callbacks see that the origin is gone.
                 for (int peer = 1; peer < partCount(); peer++) {
                     BlockPos peerPos = partPosition(origin, peer);
-                    if (world.getBlockState(peerPos) == stateForPart(peer)) {
+                    if (world.isChunkLoaded(peerPos) && world.getBlockState(peerPos) == stateForPart(peer)) {
                         world.removeBlock(peerPos, false);
                     }
                 }
-            } else if (world.getBlockState(origin) == stateForPart(0)) {
+            } else if (world.isChunkLoaded(origin) && world.getBlockState(origin) == stateForPart(0)) {
                 world.removeBlock(origin, false);
             }
         }
@@ -137,8 +180,8 @@ class TopiaryBlock extends Block {
     @Override
     public void onBlockAdded(BlockState state, World world, BlockPos pos, BlockState oldState, boolean notify) {
         super.onBlockAdded(state, world, pos, oldState, notify);
-        if (world instanceof ServerWorld server && isLegacyPart(state)) {
-            BlockPos origin = origin(pos, state);
+        if (world instanceof ServerWorld server && isLegacyState(state)) {
+            BlockPos origin = isLegacyPart(state) ? origin(pos, state) : pos;
             if (server.isChunkLoaded(origin)) {
                 server.scheduleBlockTick(origin, this, 1);
             }
@@ -147,7 +190,14 @@ class TopiaryBlock extends Block {
 
     @Override
     public void scheduledTick(BlockState state, ServerWorld world, BlockPos pos, Random random) {
-        if (!isLegacyPart(state) || part(state) != 0) {
+        if (!isLegacyState(state)) {
+            return;
+        }
+        if (!isLegacyPart(state)) {
+            world.setBlockState(pos, plantedState(world, pos, legacySize), Block.NOTIFY_ALL);
+            return;
+        }
+        if (part(state) != 0) {
             return;
         }
         for (int part = 0; part < partCount(); part++) {
@@ -157,8 +207,8 @@ class TopiaryBlock extends Block {
             }
         }
         // Change ownership before releasing cells so legacy removal callbacks cannot uproot the new anchor.
-        BlockPos anchor = size == 2 ? pos : pos.add(1, 0, 1);
-        if (world.setBlockState(anchor, stateForPart(partCount()), Block.NOTIFY_ALL)) {
+        BlockPos anchor = legacySize == 2 ? pos : pos.add(1, 0, 1);
+        if (world.setBlockState(anchor, plantedState(world, anchor, legacySize), Block.NOTIFY_ALL)) {
             for (int part = 0; part < partCount(); part++) {
                 BlockPos peer = partPosition(pos, part);
                 if (!peer.equals(anchor) && world.getBlockState(peer) == stateForPart(part)) {
@@ -180,7 +230,7 @@ class TopiaryBlock extends Block {
 
     private BlockState transformPart(BlockState state, BlockRotation rotation, BlockMirror mirror) {
         boolean anchor = isCrownAnchor(state);
-        if (size == 1 || (anchor && size == 3)) {
+        if (this == canonical || (anchor && legacySize == 3)) {
             return state;
         }
         int first = anchor ? partCount() : 0;
@@ -188,12 +238,12 @@ class TopiaryBlock extends Block {
         int x = localX(cell);
         int z = localZ(cell);
         int y = localY(cell);
-        if (mirror == BlockMirror.FRONT_BACK) x = size - 1 - x;
-        if (mirror == BlockMirror.LEFT_RIGHT) z = size - 1 - z;
+        if (mirror == BlockMirror.FRONT_BACK) x = legacySize - 1 - x;
+        if (mirror == BlockMirror.LEFT_RIGHT) z = legacySize - 1 - z;
         int target = switch (rotation) {
-            case CLOCKWISE_90 -> partIndex(size - 1 - z, y, x);
-            case CLOCKWISE_180 -> partIndex(size - 1 - x, y, size - 1 - z);
-            case COUNTERCLOCKWISE_90 -> partIndex(z, y, size - 1 - x);
+            case CLOCKWISE_90 -> partIndex(legacySize - 1 - z, y, x);
+            case CLOCKWISE_180 -> partIndex(legacySize - 1 - x, y, legacySize - 1 - z);
+            case COUNTERCLOCKWISE_90 -> partIndex(z, y, legacySize - 1 - x);
             case NONE -> partIndex(x, y, z);
         };
         return stateForPart(first + target);
@@ -205,24 +255,24 @@ class TopiaryBlock extends Block {
     }
 
     private int partIndex(int x, int y, int z) {
-        return x + size * z + size * size * y;
+        return x + legacySize * z + legacySize * legacySize * y;
     }
 
     private int localX(int part) {
-        return part % size;
+        return part % legacySize;
     }
 
     private int localY(int part) {
-        return part / (size * size);
+        return part / (legacySize * legacySize);
     }
 
     private int localZ(int part) {
-        return part / size % size;
+        return part / legacySize % legacySize;
     }
 
     static final class Medium extends TopiaryBlock {
-        Medium(Settings settings) {
-            super(settings, 2);
+        Medium(Settings settings, TopiaryBlock canonical) {
+            super(settings, 2, canonical);
         }
 
         @Override
@@ -232,8 +282,8 @@ class TopiaryBlock extends Block {
     }
 
     static final class Large extends TopiaryBlock {
-        Large(Settings settings) {
-            super(settings, 3);
+        Large(Settings settings, TopiaryBlock canonical) {
+            super(settings, 3, canonical);
         }
 
         @Override

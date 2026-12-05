@@ -31,7 +31,12 @@ public final class TopiaryRaycast {
     }
 
     public static boolean skipAnchorShape(RaycastContext context, BlockState state) {
-        return VANILLA_PASS.get() == context && TopiaryBlock.isCrownAnchor(state);
+        return VANILLA_PASS.get() == context && isOverhangingPlant(state);
+    }
+
+    static boolean isOverhangingPlant(BlockState state) {
+        return TopiaryBlock.isCrownAnchor(state)
+            || state.getBlock() instanceof BoxEdgingBlock && state.get(BoxEdgingBlock.LAYERS) < 8;
     }
 
     public static BlockHitResult cast(World world, RaycastContext context, Supplier<BlockHitResult> vanillaRay) {
@@ -80,12 +85,12 @@ public final class TopiaryRaycast {
         }
 
         BlockHitResult visit(BlockPos cell) {
-            // Both anchor sizes extend at most one cell sideways and two cells upward.
+            // The crown may cross a cell sideways, two cells upward, or one cell down on a low planting bed.
             int minX = cell.getX() - 1;
             int minY = cell.getY() - 2;
             int minZ = cell.getZ() - 1;
             int maxX = cell.getX() + 1;
-            int maxY = cell.getY();
+            int maxY = cell.getY() + 1;
             int maxZ = cell.getZ() + 1;
             if (hasCrowns(minX, minY, minZ, maxX, maxY, maxZ)) {
                 if (tested == null) {
@@ -138,7 +143,7 @@ public final class TopiaryRaycast {
                 WorldChunk chunk = world.getChunkManager().getWorldChunk(x, z);
                 if (chunk != null) {
                     ChunkSection candidate = chunk.getSection(index);
-                    if (!candidate.isEmpty() && candidate.hasAny(TopiaryBlock::isCrownAnchor)) {
+                    if (!candidate.isEmpty() && candidate.hasAny(TopiaryRaycast::isOverhangingPlant)) {
                         section = candidate;
                     }
                 }
@@ -155,7 +160,7 @@ public final class TopiaryRaycast {
             }
             BlockState state = section.getBlockState(ChunkSectionPos.getLocalCoord(x), ChunkSectionPos.getLocalCoord(y),
                 ChunkSectionPos.getLocalCoord(z));
-            if (!TopiaryBlock.isCrownAnchor(state)) {
+            if (!isOverhangingPlant(state)) {
                 return;
             }
             BlockPos anchor = new BlockPos(x, y, z);

@@ -30,12 +30,14 @@ import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.world.BlockRenderView;
 
 final class BoxEdgingModels {
     private static final SpriteIdentifier LEAVES = sprite("topiary_buxus");
     private static final SpriteIdentifier SPRIGS = sprite("topiary_buxus_sprig");
+    private static final SpriteIdentifier REPEAT = sprite("box_edging_repeat");
     private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
 
     private BoxEdgingModels() {
@@ -53,7 +55,8 @@ final class BoxEdgingModels {
                     return model;
                 }
                 AtlasMeshes meshes = atlas.updateAndGet(existing -> existing == null
-                    ? new AtlasMeshes(bake.textureGetter().apply(LEAVES), bake.textureGetter().apply(SPRIGS))
+                    ? new AtlasMeshes(bake.textureGetter().apply(LEAVES), bake.textureGetter().apply(SPRIGS),
+                        bake.textureGetter().apply(REPEAT))
                     : existing);
                 return new EdgingModel(model, meshes, id.getVariant().equals("inventory"));
             });
@@ -103,7 +106,8 @@ final class BoxEdgingModels {
                 return face == null ? inventory : List.of();
             }
             BlockState actual = state == null ? Botanikos.BOX_EDGING.getDefaultState() : state;
-            VanillaFaces fallback = meshes.fallback(profile(actual), actual.get(BoxEdgingBlock.TALL));
+            VanillaFaces fallback = meshes.fallback(profile(actual), actual.get(BoxEdgingBlock.TALL),
+                actual.get(BoxEdgingBlock.LAYERS));
             if (face == null) {
                 return fallback.body;
             }
@@ -126,49 +130,67 @@ final class BoxEdgingModels {
             }
             boolean tall = state.get(BoxEdgingBlock.TALL);
             int key = profile(state);
-            Parts parts = meshes.parts(key, tall);
+            context.pushTransform(meshes.phase(pos));
+            try {
+                emitEdging(world, pos, context, key, tall, state.get(BoxEdgingBlock.LAYERS));
+            } finally {
+                context.popTransform();
+            }
+        }
+
+        private void emitEdging(BlockRenderView world, BlockPos pos, RenderContext context, int key,
+                               boolean tall, int layers) {
             QuadEmitter emitter = context.getEmitter();
-            parts.body.outputTo(emitter);
-            if (tall) {
-                BlockPos.Mutable cursor = new BlockPos.Mutable();
-                int links = key & 15;
-                int above = neighborProfile(world.getBlockState(cursor.set(pos, Direction.UP)));
-                int below = neighborProfile(world.getBlockState(cursor.set(pos, Direction.DOWN)));
-                for (int side = 0; side < SIDES.length; side++) {
-                    if ((links & (1 << side)) != 0) {
-                        BlockState adjacent = world.getBlockState(cursor.set(pos, SIDES[side]));
-                        if (adjacent.isOf(Botanikos.BOX_EDGING) && !adjacent.get(BoxEdgingBlock.TALL)) {
-                            parts.raisedEnds.get(side).outputTo(emitter);
-                            if (above != BoxEdgingMesh.NO_CONTACT) {
-                                parts.upperEnds.get(side).outputTo(emitter);
-                            }
-                        }
-                    }
-                }
-                if (above != BoxEdgingMesh.NO_CONTACT) {
-                    parts.upperWalls.outputTo(emitter);
-                    meshes.emitContact(emitter, key, above, true);
-                } else if (!context.isFaceCulled(Direction.UP)) {
-                    parts.roof.outputTo(emitter);
-                }
-                if (below != BoxEdgingMesh.NO_CONTACT) {
-                    parts.lowerWalls.outputTo(emitter);
-                    meshes.emitContact(emitter, key, below, false);
-                } else if (!context.isFaceCulled(Direction.DOWN)) {
-                    parts.bottom.outputTo(emitter);
-                }
-            } else {
+            if (!tall) {
+                Parts parts = meshes.parts(key, false, 0, layers);
+                parts.body.outputTo(emitter);
                 parts.roof.outputTo(emitter);
-                if (!context.isFaceCulled(Direction.DOWN)) {
+                if (layers < 8 || !context.isFaceCulled(Direction.DOWN)) {
                     parts.bottom.outputTo(emitter);
+                }
+                return;
+            }
+            BlockPos.Mutable cursor = new BlockPos.Mutable();
+            int shorter = shorterNeighbors(world, pos.getX(), pos.getY(), pos.getZ(), key, cursor);
+            int above = neighborProfile(world.getBlockState(cursor.set(pos, Direction.UP)));
+            int below = neighborProfile(world.getBlockState(cursor.set(pos, Direction.DOWN)));
+            Parts parts = meshes.parts(key, true, shorter, layers);
+            parts.body.outputTo(emitter);
+            if (above != BoxEdgingMesh.NO_CONTACT) {
+                parts.upperWalls.outputTo(emitter);
+                meshes.emitContact(emitter, new Contact(key, shorter, above, 0, true, layers));
+            } else if (!context.isFaceCulled(Direction.UP)) {
+                parts.roof.outputTo(emitter);
+            }
+            if (below != BoxEdgingMesh.NO_CONTACT) {
+                int belowShorter = shorterNeighbors(world, pos.getX(), pos.getY() - 1, pos.getZ(), below, cursor);
+                parts.lowerWalls.outputTo(emitter);
+                meshes.emitContact(emitter, new Contact(key, 0, below, belowShorter, false, layers));
+            } else if (layers < 8 || !context.isFaceCulled(Direction.DOWN)) {
+                parts.bottom.outputTo(emitter);
+            }
+        }
+    }
+
+    private static int shorterNeighbors(BlockRenderView world, int x, int y, int z, int key, BlockPos.Mutable cursor) {
+        int shorter = 0;
+        for (int side = 0; side < SIDES.length; side++) {
+            int bit = 1 << side;
+            if ((key & bit) != 0) {
+                BlockState adjacent = world.getBlockState(cursor.set(x, y, z).move(SIDES[side]));
+                if (adjacent.isOf(Botanikos.BOX_EDGING) && !adjacent.get(BoxEdgingBlock.TALL)) {
+                    shorter |= bit;
                 }
             }
         }
+        return shorter;
     }
 
     private static final class AtlasMeshes {
         private final Sprite leaves;
         private final Sprite sprigs;
+        private final boolean useSheet;
+        private final RenderContext.QuadTransform[] phases;
         private final Renderer renderer = RendererAccess.INSTANCE.getRenderer();
         private final RenderMaterial material = renderer == null ? null : renderer.materialFinder()
             .blendMode(BlendMode.CUTOUT_MIPPED).ambientOcclusion(TriState.FALSE).find();
@@ -176,56 +198,144 @@ final class BoxEdgingModels {
         private final Map<Integer, VanillaFaces> fallback = new ConcurrentHashMap<>();
         private final Map<Contact, Mesh> contact = new ConcurrentHashMap<>();
 
-        AtlasMeshes(Sprite leaves, Sprite sprigs) {
+        AtlasMeshes(Sprite leaves, Sprite sprigs, Sprite sheet) {
             this.leaves = leaves;
             this.sprigs = sprigs;
+            useSheet = sheet.getContents().getId().equals(REPEAT.getTextureId());
+            phases = phases(useSheet ? sheet : leaves);
         }
 
-        Parts parts(int key, boolean tall) {
-            return parts.computeIfAbsent(key * 2 + (tall ? 1 : 0), id -> {
-                BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(id / 2, (id & 1) != 0);
-                return new Parts(mesh(geometry.body()), mesh(geometry.roof()), mesh(geometry.bottom()),
-                    mesh(geometry.upperWalls()), mesh(geometry.lowerWalls()),
-                    geometry.raisedEnds().stream().map(this::mesh).toList(),
-                    geometry.upperEnds().stream().map(this::mesh).toList());
-            });
+        Parts parts(int key, boolean tall, int shorter, int layers) {
+            int index = (((key * 2 + (tall ? 1 : 0)) * 16 + shorter) * 8 + layers - 1);
+            Parts existing = parts.get(index);
+            if (existing != null) {
+                return existing;
+            }
+            BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(key, tall, shorter);
+            Parts baked = new Parts(mesh(geometry.body(), layers, tall), mesh(geometry.roof(), layers, tall),
+                mesh(geometry.bottom(), layers, tall), mesh(geometry.upperWalls(), layers, tall),
+                mesh(geometry.lowerWalls(), layers, tall));
+            if (parts.size() >= 256) {
+                return baked;
+            }
+            Parts shared = parts.putIfAbsent(index, baked);
+            return shared == null ? baked : shared;
         }
 
-        VanillaFaces fallback(int key, boolean tall) {
-            return fallback.computeIfAbsent(key * 2 + (tall ? 1 : 0), id -> {
-                BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(id / 2, (id & 1) != 0);
-                List<BakedQuad> quads = new ArrayList<>(bake(geometry.body(), false));
-                quads.addAll(bake(geometry.upperWalls(), false));
-                quads.addAll(bake(geometry.lowerWalls(), false));
-                List<BakedQuad> roof = bake(geometry.roof(), false);
+        VanillaFaces fallback(int key, boolean tall, int layers) {
+            return fallback.computeIfAbsent((key * 2 + (tall ? 1 : 0)) * 8 + layers - 1, id -> {
+                BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(key, tall);
+                List<BakedQuad> quads = new ArrayList<>(bake(BoxEdgingMesh.seat(geometry.body(), layers, tall), false));
+                quads.addAll(bake(BoxEdgingMesh.seat(geometry.upperWalls(), layers, tall), false));
+                quads.addAll(bake(BoxEdgingMesh.seat(geometry.lowerWalls(), layers, tall), false));
+                List<BakedQuad> roof = bake(BoxEdgingMesh.seat(geometry.roof(), layers, tall), false);
                 if (!tall) {
                     quads.addAll(roof);
                     roof = List.of();
                 }
                 List<List<BakedQuad>> ends = new ArrayList<>(4);
                 for (int side = 0; side < SIDES.length; side++) {
-                    List<BakedQuad> end = new ArrayList<>(bake(geometry.raisedEnds().get(side), false));
-                    end.addAll(bake(geometry.upperEnds().get(side), false));
+                    List<BakedQuad> end = new ArrayList<>(bake(BoxEdgingMesh.seat(geometry.raisedEnds().get(side), layers, tall), false));
+                    end.addAll(bake(BoxEdgingMesh.seat(geometry.upperEnds().get(side), layers, tall), false));
                     ends.add(List.copyOf(end));
                 }
-                return new VanillaFaces(List.copyOf(quads), roof, bake(geometry.bottom(), false), List.copyOf(ends));
+                List<BakedQuad> bottom = bake(BoxEdgingMesh.seat(geometry.bottom(), layers, tall), false);
+                if (layers < 8) {
+                    quads.addAll(bottom);
+                    bottom = List.of();
+                }
+                return new VanillaFaces(List.copyOf(quads), roof, bottom, List.copyOf(ends));
             });
         }
 
-        void emitContact(QuadEmitter emitter, int key, int neighbor, boolean top) {
-            if (key != neighbor) {
-                contact.computeIfAbsent(new Contact(key, neighbor, top),
-                    pair -> mesh(BoxEdgingMesh.contact(pair.key, true, pair.neighbor, pair.top))).outputTo(emitter);
+        void emitContact(QuadEmitter emitter, Contact join) {
+            if (join.key != join.neighbor || join.shorter != 0 || join.neighborShorter != 0) {
+                Mesh existing = contact.get(join);
+                if (existing == null) {
+                    Mesh baked = mesh(BoxEdgingMesh.contact(join.key, true, join.shorter, join.neighbor,
+                        join.neighborShorter, join.top), join.layers, true);
+                    if (contact.size() < 512) {
+                        existing = contact.putIfAbsent(join, baked);
+                    }
+                    if (existing == null) {
+                        existing = baked;
+                    }
+                }
+                existing.outputTo(emitter);
             }
         }
 
-        private Mesh mesh(List<BoxEdgingMesh.Face> faces) {
+        private Mesh mesh(List<BoxEdgingMesh.Face> faces, int layers, boolean tall) {
             MeshBuilder builder = renderer.meshBuilder();
             QuadEmitter emitter = builder.getEmitter();
-            for (BakedQuad quad : bake(faces, false)) {
-                emitter.fromVanilla(quad, material, null).emit();
+            for (BoxEdgingMesh.Face face : BoxEdgingMesh.seat(faces, layers, tall)) {
+                Sprite sprite = face.sprig() ? sprigs : leaves;
+                TopiaryMesh.Vec normal = face.normal();
+                meshFace(emitter, sprite, normal, face.projection(), face.a(), face.b(), face.c(), face.d());
+                if (face.doubleSided()) {
+                    meshFace(emitter, sprite, normal.scale(-1), face.projection(), face.d(), face.c(), face.b(), face.a());
+                }
             }
             return builder.build();
+        }
+
+        private void meshFace(QuadEmitter emitter, Sprite sprite, TopiaryMesh.Vec normal, int projection,
+                              TopiaryMesh.Vertex a, TopiaryMesh.Vertex b, TopiaryMesh.Vertex c, TopiaryMesh.Vertex d) {
+            emitter.fromVanilla(TopiaryModels.bakeFace(a, b, c, d, sprite, normal, 0, 0, 0, 1, -1), material, null);
+            if (useSheet && projection >= 0) {
+                emitter.tag(projection + 1).uv(0, a.u(), a.v()).uv(1, b.u(), b.v())
+                    .uv(2, c.u(), c.v()).uv(3, d.u(), d.v());
+            }
+            emitter.emit();
+        }
+
+        RenderContext.QuadTransform phase(BlockPos pos) {
+            int cycle = BoxEdgingMesh.REPEAT;
+            int x = Math.floorMod(pos.getX(), cycle);
+            int y = Math.floorMod(pos.getY(), cycle);
+            int z = Math.floorMod(pos.getZ(), cycle);
+            return phases[(z * cycle + y) * cycle + x];
+        }
+
+        private static RenderContext.QuadTransform[] phases(Sprite sprite) {
+            int cycle = BoxEdgingMesh.REPEAT;
+            RenderContext.QuadTransform[] phases = new RenderContext.QuadTransform[cycle * cycle * cycle];
+            float[] uEdges = edges(sprite.getMinU(), sprite.getMaxU());
+            float[] vEdges = edges(sprite.getMinV(), sprite.getMaxV());
+            for (int z = 0; z < cycle; z++) {
+                for (int y = 0; y < cycle; y++) {
+                    for (int x = 0; x < cycle; x++) {
+                        int[] u = new int[BoxEdgingMesh.PROJECTIONS];
+                        int[] v = new int[u.length];
+                        for (int i = 0; i < u.length; i++) {
+                            u[i] = BoxEdgingMesh.tileU(i, x, y, z);
+                            v[i] = BoxEdgingMesh.tileV(i, x, y, z);
+                        }
+                        phases[(z * cycle + y) * cycle + x] = quad -> {
+                            int type = quad.tag() - 1;
+                            if (type >= 0) {
+                                for (int i = 0; i < 4; i++) {
+                                    quad.uv(i, MathHelper.lerp(quad.u(i), uEdges[u[type]], uEdges[u[type] + 1]),
+                                        MathHelper.lerp(quad.v(i), vEdges[v[type]], vEdges[v[type] + 1]));
+                                }
+                                quad.tag(0);
+                            }
+                            return true;
+                        };
+                    }
+                }
+            }
+            return phases;
+        }
+
+        private static float[] edges(float low, float high) {
+            float[] values = new float[BoxEdgingMesh.REPEAT + 1];
+            for (int i = 1; i < values.length - 1; i++) {
+                values[i] = MathHelper.lerp((float) i / BoxEdgingMesh.REPEAT, low, high);
+            }
+            values[0] = Math.nextUp(low);
+            values[values.length - 1] = Math.nextDown(high);
+            return values;
         }
 
         private List<BakedQuad> bake(List<BoxEdgingMesh.Face> faces, boolean item) {
@@ -244,14 +354,13 @@ final class BoxEdgingModels {
         }
     }
 
-    private record Parts(Mesh body, Mesh roof, Mesh bottom, Mesh upperWalls, Mesh lowerWalls,
-                         List<Mesh> raisedEnds, List<Mesh> upperEnds) {
+    private record Parts(Mesh body, Mesh roof, Mesh bottom, Mesh upperWalls, Mesh lowerWalls) {
     }
 
     private record VanillaFaces(List<BakedQuad> body, List<BakedQuad> roof, List<BakedQuad> bottom,
                                 List<List<BakedQuad>> ends) {
     }
 
-    private record Contact(int key, int neighbor, boolean top) {
+    private record Contact(int key, int shorter, int neighbor, int neighborShorter, boolean top, int layers) {
     }
 }

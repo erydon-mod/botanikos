@@ -1,11 +1,13 @@
 {
   "block.botanikos.mowed_lawn": "Lawn",
   "block.botanikos.mowed_lawn_layer": "Lawn Layer",
-  "block.botanikos.box_edging": "Box Edging",
-  "block.botanikos.topiary_ball_buxus": "Small Buxus Topiary Ball",
+  "block.botanikos.box_edging": "Boxwood Hedge",
+  "block.botanikos.topiary_ball_buxus": "Buxus (Boxwood) Topiary Ball",
   "block.botanikos.topiary_ball_buxus_medium": "Medium Buxus Topiary Ball",
   "block.botanikos.topiary_ball_buxus_large": "Large Buxus Topiary Ball",
-  "block.botanikos.topiary_ball_yew": "Small Yew Topiary Ball",
+  "block.botanikos.topiary_ball_yew": "Yew Topiary Ball",
   "block.botanikos.topiary_ball_yew_medium": "Medium Yew Topiary Ball",
-  "block.botanikos.topiary_ball_yew_large": "Large Yew Topiary Ball"
+  "block.botanikos.topiary_ball_yew_large": "Large Yew Topiary Ball",
+  "tooltip.botanikos.topiary.resize": "Use another matching ball to cycle small, medium and large.",
+  "tooltip.botanikos.box_edging": "Low box edging for parterres. Stack it to build a hedge."
 }

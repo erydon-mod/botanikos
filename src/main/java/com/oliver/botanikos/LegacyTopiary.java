@@ -11,7 +11,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 
-/** Recognize 0.1.5 parts after chunk deserialization, including shrubs spanning chunk boundaries. */
+/** Convert older shrubs after chunk deserialization, including assemblies spanning chunk boundaries. */
 final class LegacyTopiary {
     private LegacyTopiary() {
     }
@@ -22,7 +22,7 @@ final class LegacyTopiary {
             var sections = chunk.getSectionArray();
             for (int index = 0; index < sections.length; index++) {
                 var section = sections[index];
-                if (section.isEmpty() || !section.hasAny(TopiaryBlock::isLegacyPart)) {
+                if (section.isEmpty() || !section.hasAny(TopiaryBlock::isLegacyState)) {
                     continue;
                 }
                 int baseY = world.getBottomY() + (index << 4);
@@ -30,10 +30,11 @@ final class LegacyTopiary {
                     for (int z = 0; z < 16; z++) {
                         for (int x = 0; x < 16; x++) {
                             BlockState state = section.getBlockState(x, y, z);
-                            if (TopiaryBlock.isLegacyPart(state)) {
+                            if (TopiaryBlock.isLegacyState(state)) {
                                 BlockPos pos = new BlockPos(chunk.getPos().getStartX() + x, baseY + y,
                                     chunk.getPos().getStartZ() + z);
-                                BlockPos origin = ((TopiaryBlock) state.getBlock()).origin(pos, state);
+                                BlockPos origin = TopiaryBlock.isLegacyPart(state)
+                                    ? ((TopiaryBlock) state.getBlock()).origin(pos, state) : pos;
                                 pending.computeIfAbsent(world, unused -> new HashSet<>()).add(origin);
                             }
                         }
@@ -50,7 +51,7 @@ final class LegacyTopiary {
             for (BlockPos origin : origins) {
                 if (world.isChunkLoaded(origin)) {
                     BlockState state = world.getBlockState(origin);
-                    if (TopiaryBlock.isLegacyPart(state)) {
+                    if (TopiaryBlock.isLegacyState(state)) {
                         world.scheduleBlockTick(origin, state.getBlock(), 1);
                     }
                 }

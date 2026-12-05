@@ -7,6 +7,7 @@
   "environment": "*",
   "mixins": [
     "botanikos.topiary.mixins.json",
+    { "config": "botanikos.particles.mixins.json", "environment": "client" },
     { "config": "botanikos.axiom.mixins.json", "environment": "client" }
   ],
   "entrypoints": {

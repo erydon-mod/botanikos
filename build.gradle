@@ -101,9 +101,17 @@ def generateTopiaryModels = tasks.register('generateTopiaryModels') {
             for (int size = 1; size <= suffixes.size(); size++) {
                 String id = base + suffixes[size - 1]
                 def variants = [:]
-                int states = [1, 12, 28][size - 1]
-                for (int part = 0; part < states; part++) {
-                    variants[size == 1 ? '' : "part=${part}".toString()] = [model: blockModel]
+                if (size == 1) {
+                    for (int plantedSize = 1; plantedSize <= 3; plantedSize++) {
+                        for (int layer = 1; layer <= 8; layer++) {
+                            variants["layers=${layer},size=${plantedSize}".toString()] = [model: blockModel]
+                        }
+                    }
+                } else {
+                    int states = size == 2 ? 12 : 28
+                    for (int part = 0; part < states; part++) {
+                        variants["part=${part}".toString()] = [model: blockModel]
+                    }
                 }
                 writeModel("blockstates/${id}", [variants: variants])
                 writeModel("models/item/${id}", [parent: blockModel, gui_light: 'front'])

@@ -7,6 +7,14 @@ final class TopiaryDimensions {
     private TopiaryDimensions() {
     }
 
+    static float anchorHorizontalOffset(int size) {
+        return (1 - size) * 0.5f;
+    }
+
+    static float anchorVerticalOffset(int layers) {
+        return PlantingSurface.verticalOffset(layers);
+    }
+
     static float crownClearance(int size) {
         return switch (size) {
             case 1 -> 0.136f;

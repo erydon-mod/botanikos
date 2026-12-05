@@ -18,6 +18,7 @@ final class TopiaryMesh {
         OUTER(0, 1.0f, false),
         MIDDLE(1, 0.76f, false),
         DEEP(2, 0.61f, true),
+        INNER(3, 0.51f, true),
         SPRIG(-1, 1.0f, true),
         STEM(-2, 1.0f, false);
 
@@ -74,6 +75,10 @@ final class TopiaryMesh {
             for (int side : new int[]{-1, 1}) {
                 addShell(parts, size, crown, middleDetail, axis, side, Surface.MIDDLE, middleInset);
                 addShell(parts, size, crown, Math.max(4, 2 * size), axis, side, Surface.DEEP, deepInset);
+                if (size > 1) {
+                    float innerInset = deepInset + (denseBox ? 0.097f : 0.116f);
+                    addShell(parts, size, crown, 4, axis, side, Surface.INNER, innerInset);
+                }
             }
         }
     }
@@ -134,7 +139,7 @@ final class TopiaryMesh {
     }
 
     private static void addBuxusLeaves(List<List<Face>> parts, int size, Crown crown) {
-        int pairs = Math.round(4 * (float) Math.PI * crown.radius * crown.radius * 25.0f);
+        int pairs = Math.round(4 * (float) Math.PI * crown.radius * crown.radius * 31.0f);
         Random random = new Random(0xB017B0A5L + size);
         for (int index = 0; index < pairs; index++) {
             Vec outward = scatterDirection(index, pairs, random);
@@ -147,15 +152,15 @@ final class TopiaryMesh {
             for (int side = -1; side <= 1; side += 2) {
                 // Each leaf has its own pitch and roll. Only the narrow petioles meet at the node.
                 Vec growth = pairAxis.scale(side).plus(shoot.scale(0.19f + 0.39f * random.nextFloat())).normalized();
-                float reach = 0.115f + 0.061f * random.nextFloat();
+                float reach = 0.086f + 0.035f * random.nextFloat();
                 Vec tipDirection = outward.plus(growth.scale(reach / crown.radius)).normalized();
-                Vec tip = crown.point(tipDirection, -0.025f - 0.022f * random.nextFloat());
+                Vec tip = crown.point(tipDirection, -0.020f - 0.019f * random.nextFloat());
                 Vec root = socket.plus(growth.scale(0.006f));
                 Vec blade = tip.minus(root).normalized();
                 Vec width = outward.cross(blade).normalized();
                 float roll = (random.nextFloat() - 0.5f) * 1.38f;
                 Vec spread = width.scale((float) Math.cos(roll)).plus(blade.cross(width).scale((float) Math.sin(roll)))
-                    .scale(0.046f + 0.016f * random.nextFloat());
+                    .scale(0.031f + 0.011f * random.nextFloat());
                 float light = tone(outward) * (0.94f + 0.08f * random.nextFloat());
                 addFoliageCard(parts, size, crown, root, tip, spread, random.nextInt(4), light);
             }
@@ -269,7 +274,7 @@ final class TopiaryMesh {
                     for (Vertex vertex : polygon) {
                         local.add(project(vertex, x, y, z, projection, surface));
                     }
-                    if (surface == Surface.MIDDLE || surface == Surface.DEEP) {
+                    if (surface == Surface.MIDDLE || surface == Surface.DEEP || surface == Surface.INNER) {
                         wrapTexture(part, local, surface);
                     } else {
                         triangulate(part, local, surface);
@@ -287,6 +292,7 @@ final class TopiaryMesh {
             case OUTER -> new Vertex(position, u, v, vertex.tone);
             case MIDDLE -> new Vertex(position, 1.0f - v + 0.3125f, u + 0.171875f, vertex.tone);
             case DEEP -> new Vertex(position, v + 0.578125f, u + 0.40625f, vertex.tone);
+            case INNER -> new Vertex(position, 1.0f - u + 0.234375f, v + 0.671875f, vertex.tone);
             case SPRIG, STEM -> new Vertex(position, vertex.u, vertex.v, vertex.tone);
         };
     }

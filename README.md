@@ -1,20 +1,22 @@
-# Botanikos 0.1.6
+# Botanikos 0.1.7
 
-Botanikos adds box edging, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look in **Natural Blocks** for the garden blocks.
+Botanikos adds boxwood hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look in **Natural Blocks** for the garden blocks.
 
-### Box Edging
+### Boxwood Hedge
 
-Place **Box Edging** (`botanikos:box_edging`) along a path or around a bed. A single row is half a block wide and half a block high. Adjacent pieces join across block boundaries. Two perpendicular neighbours form a rounded bend, and three or four form a junction. The foliage uses the same leaves as the Buxus balls.
+Place **Boxwood Hedge** (`botanikos:box_edging`) along a path or around a bed. A single row is half a block wide and half a block high. Adjacent pieces join across block boundaries. Two perpendicular neighbours form a rounded bend, and three or four form a junction. The hedge uses the same 64-pixel leaf artwork as the Buxus balls on a continuous six-by-six repeat.
 
-Stack a second piece to make a two-block-high hedge. Both pieces fill their full height. Each further piece adds one block, up to the world's build height. Removing pieces updates the hedge immediately. A piece left on its own vertically returns to half height.
+Stack a second piece to make a two-block-high hedge. Both pieces fill their full height, rounding off where they meet lower edging. Each further piece adds one block, up to the world's build height. A piece left on its own vertically returns to half height. Players can walk through the hedge and select it by its outline.
+
+Place the hedge directly on layered ground to seat it at that height. Pieces at the same seating height join. When the groundwork changes height, each run ends in a rounded cap.
 
 ### Topiary
 
-**Buxus** has small, rounded leaves in opposite pairs. **Yew** has darker sprays of flat needles. A short woody stem lifts each clipped crown just off the ground. Gaps in the outer foliage reveal darker leaves farther inside. The shrubs come in one-, two- and three-block sizes, with the same 64-pixel leaf scale throughout.
+**Buxus (Boxwood) Topiary Ball** has small, rounded leaves in opposite pairs. **Yew Topiary Ball** has dark sprays of flat needles. A short woody stem lifts each clipped crown just off the ground. Gaps in the outer foliage reveal darker leaves farther inside. Medium and large crowns have three inner leaf layers.
 
-Each ball occupies one planting block. Its crown can overlap neighbouring hedges, walls and other crowns. You can walk through the whole plant and point at the visible crown or stem to select it. Intact topiary planted in 0.1.5 keeps its position and automatically releases the extra cells once the whole shrub is loaded.
+Each species has one item. Right-click a placed ball with a matching item to cycle through the one-, two- and three-block sizes. You can also change `size` or `layers` with a Debug Stick. New balls centre on their planting block and automatically sit flush on layered terrain. The crown can overlap hedges, walls and other crowns. You can walk through the plant and point at the crown or stem to select it.
 
-The small balls use `botanikos:topiary_ball_buxus` and `botanikos:topiary_ball_yew`. Append `_medium` or `_large` for the two- and three-block forms.
+The IDs are `botanikos:topiary_ball_buxus` and `botanikos:topiary_ball_yew`. Existing medium and large balls move to the matching size state when their chunks load.
 
 ### Lawn
 
