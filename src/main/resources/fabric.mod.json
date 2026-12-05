@@ -3,12 +3,13 @@
   "id": "botanikos",
   "version": "${version}",
   "name": "Botanikos",
-  "description": "Connected box edging, clipped Buxus and yew topiary, and directional lawns for formal gardens.",
+  "description": "Connected boxwood and yew hedges, clipped topiary, and directional lawns for formal gardens.",
   "environment": "*",
   "mixins": [
     "botanikos.topiary.mixins.json",
     { "config": "botanikos.particles.mixins.json", "environment": "client" },
-    { "config": "botanikos.axiom.mixins.json", "environment": "client" }
+    { "config": "botanikos.axiom.mixins.json", "environment": "client" },
+    { "config": "botanikos.iris.mixins.json", "environment": "client" }
   ],
   "entrypoints": {
     "main": ["com.oliver.botanikos.Botanikos"],
