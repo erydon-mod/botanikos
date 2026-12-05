@@ -19,10 +19,7 @@ final class BoxEdgingFootprint {
             return false;
         }
         if (mask == 0) {
-            float along = xAxis ? x : z;
-            float across = xAxis ? z : x;
-            float capCenter = Math.max(0.25f, Math.min(0.75f, along));
-            return distanceSquared(along - capCenter, across - 0.5f) <= halfWidth * halfWidth;
+            return distanceSquared(x - 0.5f, z - 0.5f) <= halfWidth * halfWidth;
         }
         if (Integer.bitCount(mask) == 2 && (mask & (NORTH | SOUTH)) != 0 && (mask & (EAST | WEST)) != 0) {
             float fromCorner = distanceSquared(x - ((mask & EAST) == 0 ? 0.0f : 1.0f),

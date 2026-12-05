@@ -33,7 +33,7 @@ final class BoxEdgingBlock extends Block {
     private static final Map<Direction, BooleanProperty> CONNECTIONS = Map.of(
         Direction.NORTH, Properties.NORTH, Direction.EAST, Properties.EAST,
         Direction.SOUTH, Properties.SOUTH, Direction.WEST, Properties.WEST);
-    private static final int ISOLATED_X = 16;
+    private static final int PROFILE_COUNT = 16;
     private static final int SHAPE_RESOLUTION = 16;
     private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
     private static final VoxelShape[][] SHORT_SHAPES = buildShapes(false);
@@ -90,8 +90,7 @@ final class BoxEdgingBlock extends Block {
 
     @Override
     public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-        int mask = connectionMask(state);
-        int nativeProfile = mask == 0 && state.get(AXIS) == Direction.Axis.X ? ISOLATED_X : mask;
+        int nativeProfile = connectionMask(state);
         int layers = state.get(LAYERS) - 1;
         if (!state.get(TALL)) {
             return SHORT_SHAPES[layers][nativeProfile];
@@ -101,8 +100,8 @@ final class BoxEdgingBlock extends Block {
         int belowMask = below.isOf(this) ? connectionMask(below) : -1;
         int belowShorter = belowMask < 0 ? 0 : shorterNeighbors(world, belowPos, belowMask);
         int profile = BoxEdgingFootprint.stepProfile(nativeProfile, belowMask, belowShorter);
-        int lowerCaps = belowShorter & ~mask;
-        int upperCaps = lowerCaps | shorterNeighbors(world, pos, mask);
+        int lowerCaps = belowShorter & ~nativeProfile;
+        int upperCaps = lowerCaps | shorterNeighbors(world, pos, nativeProfile);
         if (upperCaps == 0) {
             return TALL_SHAPES[layers][profile];
         }
@@ -139,8 +138,7 @@ final class BoxEdgingBlock extends Block {
         }
         int mask = connectionMask(state);
         BlockState upper = side == Direction.UP ? adjacent : state;
-        return upper.get(LAYERS) == 8 && mask == connectionMask(adjacent)
-            && (mask != 0 || state.get(AXIS) == adjacent.get(AXIS));
+        return upper.get(LAYERS) == 8 && mask == connectionMask(adjacent);
     }
 
     @Override
@@ -179,7 +177,7 @@ final class BoxEdgingBlock extends Block {
     }
 
     private static VoxelShape[] buildShapes(float bottom, float top) {
-        VoxelShape[] shapes = new VoxelShape[ISOLATED_X + 1];
+        VoxelShape[] shapes = new VoxelShape[PROFILE_COUNT];
         for (int i = 0; i < shapes.length; i++) {
             shapes[i] = buildShape(i, bottom, top, 0);
         }
@@ -199,13 +197,11 @@ final class BoxEdgingBlock extends Block {
 
     private static VoxelShape buildShape(int profile, float bottom, float top, int roundedPorts) {
         float step = 1.0f / SHAPE_RESOLUTION;
-        boolean xAxis = profile == ISOLATED_X;
-        int mask = xAxis ? 0 : profile;
         VoxelShape shape = VoxelShapes.empty();
         for (int z = 0; z < SHAPE_RESOLUTION; z++) {
             int start = -1;
             for (int x = 0; x <= SHAPE_RESOLUTION; x++) {
-                boolean inside = BoxEdgingFootprint.contains(mask, xAxis, (x + 0.5f) * step,
+                boolean inside = BoxEdgingFootprint.contains(profile, false, (x + 0.5f) * step,
                     (z + 0.5f) * step, BoxEdgingFootprint.HALF_WIDTH, roundedPorts);
                 if (inside && start == -1) {
                     start = x;

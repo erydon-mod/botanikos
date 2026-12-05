@@ -24,6 +24,10 @@ public final class Botanikos implements ModInitializer {
     static final Block BOX_EDGING = new BoxEdgingBlock(AbstractBlock.Settings.create().mapColor(MapColor.GREEN)
         .strength(0.35f).noCollision().nonOpaque().sounds(BlockSoundGroup.AZALEA_LEAVES));
 
+    public static boolean isLegacyTopiary(Block block) {
+        return TopiaryBlock.isLegacyState(block.getDefaultState());
+    }
+
     @Override
     public void onInitialize() {
         LegacyTopiary.register();

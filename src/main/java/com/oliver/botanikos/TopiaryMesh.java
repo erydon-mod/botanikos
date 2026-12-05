@@ -152,15 +152,15 @@ final class TopiaryMesh {
             for (int side = -1; side <= 1; side += 2) {
                 // Each leaf has its own pitch and roll. Only the narrow petioles meet at the node.
                 Vec growth = pairAxis.scale(side).plus(shoot.scale(0.19f + 0.39f * random.nextFloat())).normalized();
-                float reach = 0.086f + 0.035f * random.nextFloat();
+                float reach = 0.076f + 0.031f * random.nextFloat();
                 Vec tipDirection = outward.plus(growth.scale(reach / crown.radius)).normalized();
-                Vec tip = crown.point(tipDirection, -0.020f - 0.019f * random.nextFloat());
+                Vec tip = crown.point(tipDirection, -0.018f - 0.016f * random.nextFloat());
                 Vec root = socket.plus(growth.scale(0.006f));
                 Vec blade = tip.minus(root).normalized();
                 Vec width = outward.cross(blade).normalized();
                 float roll = (random.nextFloat() - 0.5f) * 1.38f;
                 Vec spread = width.scale((float) Math.cos(roll)).plus(blade.cross(width).scale((float) Math.sin(roll)))
-                    .scale(0.031f + 0.011f * random.nextFloat());
+                    .scale(0.027f + 0.010f * random.nextFloat());
                 float light = tone(outward) * (0.94f + 0.08f * random.nextFloat());
                 addFoliageCard(parts, size, crown, root, tip, spread, random.nextInt(4), light);
             }
@@ -195,8 +195,9 @@ final class TopiaryMesh {
         int sides = 8;
         float base = TopiaryDimensions.stemBaseRadius(size);
         float top = TopiaryDimensions.stemTop(size);
-        float[] heights = {0.0f, crown.clearance * 0.36f, crown.clearance + 0.021f, top};
-        float[] radii = {base, base * 0.81f, base * 0.66f, base * 0.47f};
+        float stemBottom = -TopiaryDimensions.STEM_EXTENSION;
+        float[] heights = {stemBottom, 0.0f, crown.clearance * 0.36f, crown.clearance + 0.021f, top};
+        float[] radii = {base * 0.94f, base, base * 0.81f, base * 0.66f, base * 0.47f};
         Random random = new Random(0x70F1A2B5L + size);
         Vec[] outward = new Vec[sides + 1];
         float[] shape = new float[sides + 1];
@@ -209,12 +210,16 @@ final class TopiaryMesh {
         shape[sides] = shape[0];
         Vertex[][] rings = new Vertex[heights.length][sides + 1];
         for (int level = 0; level < heights.length; level++) {
-            float dx = crown.center + (random.nextFloat() - 0.5f) * 0.012f * level;
-            float dz = crown.center + (random.nextFloat() - 0.5f) * 0.014f * level;
+            float dx = crown.center;
+            float dz = crown.center;
+            if (level > 0) {
+                dx += (random.nextFloat() - 0.5f) * 0.012f * (level - 1);
+                dz += (random.nextFloat() - 0.5f) * 0.014f * (level - 1);
+            }
             for (int side = 0; side <= sides; side++) {
                 float u = 0.11f + (float) side / sides * (FULL_TURN * base);
                 Vec point = outward[side].scale(radii[level] * shape[side]).offset(dx, heights[level], dz);
-                rings[level][side] = new Vertex(point, u, 1.0f - heights[level], tone(outward[side]) - 0.04f);
+                rings[level][side] = new Vertex(point, u, 1.0f + stemBottom - heights[level], tone(outward[side]) - 0.04f);
             }
         }
         for (int side = 0; side < sides; side++) {
@@ -222,7 +227,7 @@ final class TopiaryMesh {
                 split(parts, size, List.of(rings[level][side], rings[level + 1][side], rings[level + 1][side + 1],
                     rings[level][side + 1]), -1, Surface.STEM);
             }
-            Vertex lower = new Vertex(new Vec(crown.center, 0, crown.center), 0.5f, 0.5f, 0.63f);
+            Vertex lower = new Vertex(new Vec(crown.center, stemBottom, crown.center), 0.5f, 0.5f, 0.63f);
             Vertex upper = new Vertex(new Vec(crown.center, top, crown.center), 0.5f, 0.5f, 0.83f);
             split(parts, size, List.of(lower, rings[0][side], rings[0][side + 1]), -1, Surface.STEM);
             split(parts, size, List.of(upper, rings[heights.length - 1][side + 1], rings[heights.length - 1][side]),
@@ -264,7 +269,8 @@ final class TopiaryMesh {
             for (int z = minZ; z <= maxZ; z++) {
                 for (int x = minX; x <= maxX; x++) {
                     List<Vertex> polygon = clip(clip(vertices, 0, x, true), 0, x + 1, false);
-                    polygon = clip(clip(polygon, 1, y, true), 1, y + 1, false);
+                    float bottom = y == 0 && surface == Surface.STEM ? -TopiaryDimensions.STEM_EXTENSION : y;
+                    polygon = clip(clip(polygon, 1, bottom, true), 1, y + 1, false);
                     polygon = clip(clip(polygon, 2, z, true), 2, z + 1, false);
                     if (polygon.size() < 3) {
                         continue;

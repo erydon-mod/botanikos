@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "botanikos:topiary_ball_buxus_medium",
+    "botanikos:topiary_ball_buxus_large",
+    "botanikos:topiary_ball_yew_medium",
+    "botanikos:topiary_ball_yew_large"
+  ]
+}

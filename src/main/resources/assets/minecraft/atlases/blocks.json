@@ -1,0 +1,8 @@
+{
+  "sources": [
+    {
+      "type": "single",
+      "resource": "botanikos:block/box_edging_repeat"
+    }
+  ]
+}

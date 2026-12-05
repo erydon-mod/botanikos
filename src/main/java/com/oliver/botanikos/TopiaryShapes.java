@@ -30,8 +30,12 @@ final class TopiaryShapes {
     private static VoxelShape[] plantedShapes(int size) {
         VoxelShape[] shapes = new VoxelShape[8];
         float horizontal = TopiaryDimensions.anchorHorizontalOffset(size);
+        double center = size * 0.5;
+        double stemRadius = TopiaryDimensions.stemBaseRadius(size) * 1.12;
+        VoxelShape extended = VoxelShapes.union(ASSEMBLED[size - 1], VoxelShapes.cuboid(center - stemRadius,
+            -TopiaryDimensions.STEM_EXTENSION, center - stemRadius, center + stemRadius, 0.0, center + stemRadius));
         for (int layer = 1; layer <= shapes.length; layer++) {
-            shapes[layer - 1] = ASSEMBLED[size - 1].offset(horizontal, TopiaryDimensions.anchorVerticalOffset(layer), horizontal);
+            shapes[layer - 1] = extended.offset(horizontal, TopiaryDimensions.anchorVerticalOffset(layer), horizontal);
         }
         return shapes;
     }

@@ -104,7 +104,12 @@ class TopiaryBlock extends Block {
             return ActionResult.PASS;
         }
         int availableSizes = Math.min(3, world.getTopY() - pos.getY());
-        int nextSize = state.get(SIZE) % availableSizes + 1;
+        int currentSize = state.get(SIZE);
+        BlockState above = world.getBlockState(pos.up(currentSize));
+        if (above.getBlock() instanceof TopiaryBlock && above.contains(LAYERS) && above.get(LAYERS).equals(state.get(LAYERS))) {
+            return ActionResult.success(world.isClient);
+        }
+        int nextSize = currentSize % availableSizes + 1;
         if (!world.isClient && player.canModifyAt(world, pos)) {
             world.setBlockState(pos, state.with(SIZE, nextSize), Block.NOTIFY_ALL);
         }
@@ -139,8 +144,8 @@ class TopiaryBlock extends Block {
     }
 
     static boolean isCrownAnchor(BlockState state) {
-        return state.getBlock() instanceof TopiaryBlock plant && (plant == plant.canonical
-            ? state.get(SIZE) > 1 || state.get(LAYERS) < 8 : plant.part(state) >= plant.partCount());
+        return state.getBlock() instanceof TopiaryBlock plant
+            && (plant == plant.canonical || plant.part(state) >= plant.partCount());
     }
 
     static boolean isLegacyState(BlockState state) {

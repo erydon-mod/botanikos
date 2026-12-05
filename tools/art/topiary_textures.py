@@ -11,8 +11,8 @@ TEXTURES = Path(__file__).resolve().parents[2] / "src/main/resources/assets/bota
 
 # Colours run from the interior of a clipped shoot to the waxy new growth.
 PALETTES = {
-    "buxus": [(13, 27, 19), (20, 38, 25), (28, 53, 31), (38, 69, 37),
-              (53, 83, 44), (74, 103, 52), (102, 127, 66), (135, 155, 90)],
+    "buxus": [(11, 24, 17), (16, 33, 22), (23, 44, 26), (30, 56, 33),
+              (43, 69, 39), (59, 87, 47), (82, 109, 59), (110, 134, 80)],
     "yew": [(13, 22, 19), (20, 32, 24), (29, 44, 30), (38, 56, 35),
             (51, 70, 42), (67, 86, 52), (88, 102, 66)],
 }
@@ -120,13 +120,13 @@ def foliage(species, rng, blocks=1):
     if species == "buxus":
         # Each shoot has bare space around its opposite leaf pairs. This is
         # where the player sees the next shoot farther inside the shrub.
-        for grid, reach, tone in [(7, 4.25, 2.7), (8, 4.85, 3.85)]:
+        for grid, reach, tone in [(8, 3.90, 2.7), (9, 4.45, 3.85)]:
             for x, y in centres(rng, grid * blocks, pixels):
                 sprite = Image.new("RGBA", (32, 32))
                 draw = ImageDraw.Draw(sprite)
                 axis = rng.uniform(-pi, pi)
-                base = point(16, 16, axis, -1.7)
-                tip = point(16, 16, axis, 1.7)
+                base = point(16, 16, axis, -1.55)
+                tip = point(16, 16, axis, 1.55)
                 draw.line((base, tip), fill=colour("buxus", tone - 1.5))
                 box_pair(draw, rng, *base, axis, 1.38, reach, tone + rng.uniform(-0.45, 0.4))
                 box_pair(draw, rng, *tip, axis + rng.uniform(-0.40, 0.40), 0.98, reach * 0.86,

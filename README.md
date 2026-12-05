@@ -1,4 +1,4 @@
-# Botanikos 0.1.9
+# Botanikos 0.1.10
 
 Botanikos adds boxwood hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look in **Natural Blocks** for the garden blocks.
 
@@ -10,11 +10,15 @@ Stack a second piece to make a two-block-high hedge. The low edging meets the ta
 
 Place the hedge directly on layered ground to seat it at that height. Pieces at the same seating height join. When the groundwork changes height, each run ends in a rounded cap.
 
+A single piece forms a circular column. Stack pieces in the same spot to make a taller round column. Adjacent pieces at the same height can still form a continuous hedge.
+
 ### Topiary
 
 **Buxus (Boxwood) Topiary Ball** has small, rounded leaves in opposite pairs. **Yew Topiary Ball** has dark sprays of flat needles. A short woody stem lifts each clipped crown just off the ground. Gaps in the outer foliage reveal darker leaves farther inside. Medium and large crowns have three inner leaf layers.
 
 Each species has one item. Right-click a placed ball with a matching item to cycle through the one-, two- and three-block sizes. You can also change `size` or `layers` with a Debug Stick. New balls centre on their planting block and automatically sit flush on layered terrain. The crown can overlap hedges, walls and other crowns. You can walk through the plant and point at the crown or stem to select it.
+
+Sneak and use a matching topiary item on top of a crown to stack another ball. A different species can be placed on top with a regular right-click. The upper ball's stem extends one eighth of a block into the lower crown. Choose the size of each lower ball before stacking so the trunks stay joined.
 
 The IDs are `botanikos:topiary_ball_buxus` and `botanikos:topiary_ball_yew`. Existing medium and large balls move to the matching size state when their chunks load.
 

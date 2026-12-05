@@ -3,6 +3,7 @@ package com.oliver.botanikos;
 final class TopiaryDimensions {
     static final float CROWN_SIDE_INSET = 0.038f;
     static final float CROWN_TOP_INSET = 0.043f;
+    static final float STEM_EXTENSION = 0.125f;
 
     private TopiaryDimensions() {
     }

@@ -3,5 +3,5 @@
   "minVersion": "0.8",
   "package": "com.oliver.botanikos.mixin",
   "compatibilityLevel": "JAVA_17",
-  "client": ["AxiomLuaHelperMixin"]
+  "client": ["AxiomLuaHelperMixin", "AxiomTopiaryPaletteMixin"]
 }
