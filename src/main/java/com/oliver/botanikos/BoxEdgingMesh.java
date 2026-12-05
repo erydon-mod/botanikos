@@ -61,6 +61,13 @@ final class BoxEdgingMesh {
     static List<Face> build(int mask, boolean xAxis, boolean tall, int shorterNeighbors,
                             int aboveProfile, int belowProfile, int belowShorterNeighbors, int layers,
                             int worldX, int worldY, int worldZ) {
+        return build(mask, xAxis, tall, shorterNeighbors, aboveProfile, belowProfile, belowShorterNeighbors, layers,
+            worldX, worldY, worldZ, TopiaryMesh.Species.BUXUS);
+    }
+
+    static List<Face> build(int mask, boolean xAxis, boolean tall, int shorterNeighbors,
+                            int aboveProfile, int belowProfile, int belowShorterNeighbors, int layers,
+                            int worldX, int worldY, int worldZ, TopiaryMesh.Species species) {
         int key = profileKey(mask, xAxis);
         int visible = tall ? stepProfile(key, belowProfile, belowShorterNeighbors) : key;
         int upper = tall && aboveProfile != NO_CONTACT ? stepProfile(aboveProfile, key, shorterNeighbors) : NO_CONTACT;
@@ -95,7 +102,8 @@ final class BoxEdgingMesh {
         faces.addAll(covering == null ? geometry.roof : contact(new Profile(visible, roundedTop), covering, true));
         faces.addAll(lower == NO_CONTACT ? geometry.bottom
             : contact(new Profile(visible, roundedBase), new Profile(lower, belowShorterNeighbors), false));
-        Accents accents = accents(visible, tall, roundedBase, roundedTop, key, covering, phaseIndex(worldX, worldY, worldZ));
+        Accents accents = accents(visible, tall, roundedBase, roundedTop, key, covering,
+            phaseIndex(worldX, worldY, worldZ), species);
         faces.addAll(accents.walls);
         faces.addAll(accents.roof);
         return seat(faces, layers, tall);
@@ -559,7 +567,7 @@ final class BoxEdgingMesh {
     }
 
     static Accents accents(int key, boolean tall, int roundedBase, int roundedTop, int links, Profile covering,
-                            int phase) {
+                          int phase, TopiaryMesh.Species species) {
         float height = tall ? 1 : 0.5f;
         Profile lower = new Profile(key, roundedBase);
         Profile upper = new Profile(key, roundedTop);
@@ -570,22 +578,22 @@ final class BoxEdgingMesh {
         int highLinks = links & ~upper.rounded;
         if (!lower.equals(upper)) {
             List<List<Point>> base = footprint(lower, Layer.OUTER);
-            addWallAccents(walls, base, lower, 0, 0.5f, links & ~lower.rounded, wallsRandom);
-            addWallAccents(walls, outer, upper, 0.5f, height, highLinks, wallsRandom);
+            addWallAccents(walls, base, lower, 0, 0.5f, links & ~lower.rounded, wallsRandom, species);
+            addWallAccents(walls, outer, upper, 0.5f, height, highLinks, wallsRandom, species);
         } else {
-            addWallAccents(walls, outer, upper, 0, height, highLinks, wallsRandom);
+            addWallAccents(walls, outer, upper, 0, height, highLinks, wallsRandom, species);
         }
         if (upper.equals(covering)) {
             return new Accents(List.copyOf(walls), List.of());
         }
         List<Face> roof = new ArrayList<>();
         List<List<Point>> blocker = covering == null ? List.of() : footprint(covering, Layer.OUTER);
-        addRoofAccents(roof, outer, blocker, height, highLinks, new Random(seed ^ 0x41A03D79));
+        addRoofAccents(roof, outer, blocker, height, highLinks, new Random(seed ^ 0x41A03D79), species);
         return new Accents(List.copyOf(walls), List.copyOf(roof));
     }
 
     private static void addRoofAccents(List<Face> faces, List<List<Point>> outer, List<List<Point>> blocker,
-                                        float height, int links, Random random) {
+                                        float height, int links, Random random, TopiaryMesh.Species species) {
         float roofArea = 0;
         for (List<Point> patch : outer) {
             roofArea += area(patch);
@@ -598,13 +606,14 @@ final class BoxEdgingMesh {
             } while (!containsPoint(outer, point));
             long shootSeed = random.nextLong();
             if (!containsPoint(blocker, point)) {
-                addPair(faces, point.at(height), new TopiaryMesh.Vec(0, 1, 0), 0.96f, 1.0f, links, new Random(shootSeed));
+                addShoot(faces, point.at(height), new TopiaryMesh.Vec(0, 1, 0), 0.96f, 1.0f, links,
+                    new Random(shootSeed), species);
             }
         }
     }
 
     private static void addWallAccents(List<Face> body, List<List<Point>> profile, Profile shape,
-                                       float bottom, float top, int links, Random random) {
+                                       float bottom, float top, int links, Random random, TopiaryMesh.Species species) {
         List<Edge> walls = outline(profile, shape.rounded != 0).stream()
             .filter(edge -> (links & edge.port()) == 0).toList();
         float length = 0;
@@ -630,17 +639,21 @@ final class BoxEdgingMesh {
                 || (shape.rounded & SOUTH) != 0 && 1 - root.z < HALF_WIDTH
                 || (shape.rounded & WEST) != 0 && root.x < HALF_WIDTH;
             float y = bottom + 0.075f + random.nextFloat() * (top - bottom - 0.13f);
-            addPair(body, root.at(y), wall.outward(), 0.82f, cap ? 0.70f : 1.0f, links, random);
+            addShoot(body, root.at(y), wall.outward(), 0.82f, cap ? 0.70f : 1.0f, links, random, species);
         }
     }
 
-    private static void addPair(List<Face> faces, TopiaryMesh.Vec root, TopiaryMesh.Vec normal,
-                                float light, float scale, int links, Random random) {
+    private static void addShoot(List<Face> faces, TopiaryMesh.Vec root, TopiaryMesh.Vec normal,
+                                 float light, float scale, int links, Random random, TopiaryMesh.Species species) {
         TopiaryMesh.Vec tangent = normal.y() > 0.5f ? new TopiaryMesh.Vec(1, 0, 0) :
             new TopiaryMesh.Vec(-normal.z(), 0, normal.x());
         TopiaryMesh.Vec cross = normal.cross(tangent);
         double turn = Math.PI * 2 * random.nextFloat();
         TopiaryMesh.Vec across = tangent.scale((float) Math.cos(turn)).plus(cross.scale((float) Math.sin(turn)));
+        if (species == TopiaryMesh.Species.YEW) {
+            addYewSpray(faces, root, normal, across, light, scale, links, random);
+            return;
+        }
         TopiaryMesh.Vec stem = normal.cross(across);
         for (int side = -1; side <= 1; side += 2) {
             TopiaryMesh.Vec growth = across.scale(side).plus(stem.scale(0.18f + 0.34f * random.nextFloat())).normalized();
@@ -653,25 +666,45 @@ final class BoxEdgingMesh {
             TopiaryMesh.Vec spread = width.scale((float) Math.cos(roll))
                 .plus(blade.cross(width).scale((float) Math.sin(roll))).scale((0.038f + 0.014f * random.nextFloat()) * scale);
             int tile = random.nextInt(4);
-            float u = (tile % 2) * 0.5f;
-            float v = (tile / 2) * 0.5f;
-            float lowU = u + 0.5f / 64.0f;
-            float highU = u + 31.5f / 64.0f;
-            float lowV = v + 0.5f / 64.0f;
-            float highV = v + 31.5f / 64.0f;
             float tone = light * (0.94f + 0.06f * random.nextFloat());
-            List<TopiaryMesh.Vertex> card = List.of(
-                new TopiaryMesh.Vertex(socket.minus(spread), lowU, highV, tone * 0.91f),
-                new TopiaryMesh.Vertex(socket.plus(spread), highU, highV, tone * 0.91f),
-                new TopiaryMesh.Vertex(tip.plus(spread), highU, lowV, tone),
-                new TopiaryMesh.Vertex(tip.minus(spread), lowU, lowV, tone)
-            );
-            card = clipCard(clipCard(card, 0, (links & WEST) != 0 ? -LINK_OVERHANG : 0, true),
-                0, (links & EAST) != 0 ? 1 + LINK_OVERHANG : 1, false);
-            card = clipCard(clipCard(card, 2, (links & NORTH) != 0 ? -LINK_OVERHANG : 0, true),
-                2, (links & SOUTH) != 0 ? 1 + LINK_OVERHANG : 1, false);
-            emitPolygon(faces, clipCard(card, 1, 0, true), true, true, -1);
+            addCard(faces, socket, tip, spread, tile, tone, links);
         }
+    }
+
+    private static void addYewSpray(List<Face> faces, TopiaryMesh.Vec root, TopiaryMesh.Vec normal,
+                                    TopiaryMesh.Vec growth, float light, float scale, int links, Random random) {
+        TopiaryMesh.Vec socket = root.minus(normal.scale(0.015f * scale));
+        TopiaryMesh.Vec tip = root.plus(growth.scale((0.142f + 0.037f * random.nextFloat()) * scale))
+            .plus(normal.scale((0.036f + 0.022f * random.nextFloat()) * scale));
+        TopiaryMesh.Vec blade = tip.minus(socket).normalized();
+        TopiaryMesh.Vec width = normal.cross(blade).normalized();
+        double roll = (random.nextFloat() - 0.5f) * 0.95f;
+        TopiaryMesh.Vec spread = width.scale((float) Math.cos(roll))
+            .plus(blade.cross(width).scale((float) Math.sin(roll))).scale((0.067f + 0.018f * random.nextFloat()) * scale);
+        int tile = random.nextInt(4);
+        float tone = light * (0.92f + 0.11f * random.nextFloat());
+        addCard(faces, socket, tip, spread, tile, tone, links);
+    }
+
+    private static void addCard(List<Face> faces, TopiaryMesh.Vec socket, TopiaryMesh.Vec tip, TopiaryMesh.Vec spread,
+                                int tile, float tone, int links) {
+        float u = (tile % 2) * 0.5f;
+        float v = (tile / 2) * 0.5f;
+        float lowU = u + 0.5f / 64.0f;
+        float highU = u + 31.5f / 64.0f;
+        float lowV = v + 0.5f / 64.0f;
+        float highV = v + 31.5f / 64.0f;
+        List<TopiaryMesh.Vertex> card = List.of(
+            new TopiaryMesh.Vertex(socket.minus(spread), lowU, highV, tone * 0.91f),
+            new TopiaryMesh.Vertex(socket.plus(spread), highU, highV, tone * 0.91f),
+            new TopiaryMesh.Vertex(tip.plus(spread), highU, lowV, tone),
+            new TopiaryMesh.Vertex(tip.minus(spread), lowU, lowV, tone)
+        );
+        card = clipCard(clipCard(card, 0, (links & WEST) != 0 ? -LINK_OVERHANG : 0, true),
+            0, (links & EAST) != 0 ? 1 + LINK_OVERHANG : 1, false);
+        card = clipCard(clipCard(card, 2, (links & NORTH) != 0 ? -LINK_OVERHANG : 0, true),
+            2, (links & SOUTH) != 0 ? 1 + LINK_OVERHANG : 1, false);
+        emitPolygon(faces, clipCard(card, 1, 0, true), true, true, -1);
     }
 
     private static List<TopiaryMesh.Vertex> clipCard(List<TopiaryMesh.Vertex> input, int axis, float plane,

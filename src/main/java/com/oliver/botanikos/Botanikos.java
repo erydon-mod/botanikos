@@ -19,10 +19,11 @@ public final class Botanikos implements ModInitializer {
     static final Identifier MOWED_LAWN_ID = new Identifier("botanikos", "mowed_lawn");
     static final Identifier MOWED_LAWN_LAYER_ID = new Identifier("botanikos", "mowed_lawn_layer");
     static final Identifier BOX_EDGING_ID = new Identifier("botanikos", "box_edging");
+    static final Identifier YEW_HEDGE_ID = new Identifier("botanikos", "yew_hedge");
     static final Block MOWED_LAWN = new MowedLawnBlock(lawnSettings());
     static final Block MOWED_LAWN_LAYER = new MowedLawnLayerBlock(lawnSettings().nonOpaque());
-    static final Block BOX_EDGING = new BoxEdgingBlock(AbstractBlock.Settings.create().mapColor(MapColor.GREEN)
-        .strength(0.35f).noCollision().nonOpaque().sounds(BlockSoundGroup.AZALEA_LEAVES));
+    static final Block BOX_EDGING = hedge(BOX_EDGING_ID, MapColor.GREEN);
+    static final Block YEW_HEDGE = hedge(YEW_HEDGE_ID, MapColor.DARK_GREEN);
 
     public static boolean isLegacyTopiary(Block block) {
         return TopiaryBlock.isLegacyState(block.getDefaultState());
@@ -33,15 +34,15 @@ public final class Botanikos implements ModInitializer {
         LegacyTopiary.register();
         Item lawnItem = registerBlockItem(MOWED_LAWN_ID, MOWED_LAWN);
         Item layerItem = registerBlockItem(MOWED_LAWN_LAYER_ID, MOWED_LAWN_LAYER);
-        Registry.register(Registries.BLOCK, BOX_EDGING_ID, BOX_EDGING);
-        Item boxEdgingItem = Registry.register(Registries.ITEM, BOX_EDGING_ID,
-            new PlantingSurface.PlantedItem(BOX_EDGING, new Item.Settings()));
+        Item boxEdgingItem = registerHedge(BOX_EDGING_ID, BOX_EDGING);
+        Item yewHedgeItem = registerHedge(YEW_HEDGE_ID, YEW_HEDGE);
         List<Item> topiaryItems = List.of(registerTopiary("topiary_ball_buxus", MapColor.GREEN),
             registerTopiary("topiary_ball_yew", MapColor.DARK_GREEN));
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.NATURAL).register(entries -> {
             entries.add(lawnItem);
             entries.add(layerItem);
             entries.add(boxEdgingItem);
+            entries.add(yewHedgeItem);
             topiaryItems.forEach(entries::add);
         });
     }
@@ -56,6 +57,16 @@ public final class Botanikos implements ModInitializer {
     private static Item registerBlockItem(Identifier id, Block block) {
         Registry.register(Registries.BLOCK, id, block);
         return Registry.register(Registries.ITEM, id, new BlockItem(block, new Item.Settings()));
+    }
+
+    private static Block hedge(Identifier id, MapColor color) {
+        return new BoxEdgingBlock(AbstractBlock.Settings.create().mapColor(color).strength(0.35f)
+            .noCollision().nonOpaque().sounds(BlockSoundGroup.AZALEA_LEAVES), "tooltip.botanikos." + id.getPath());
+    }
+
+    private static Item registerHedge(Identifier id, Block block) {
+        Registry.register(Registries.BLOCK, id, block);
+        return Registry.register(Registries.ITEM, id, new PlantingSurface.PlantedItem(block, new Item.Settings()));
     }
 
     private static AbstractBlock.Settings topiarySettings(MapColor mapColor) {

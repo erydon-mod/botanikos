@@ -42,9 +42,11 @@ final class BoxEdgingBlock extends Block {
     private static final VoxelShape[][] SHORT_SHAPES = buildShapes(false);
     private static final VoxelShape[][] TALL_SHAPES = buildShapes(true);
     private static final Map<StepShape, VoxelShape> STEP_SHAPES = new ConcurrentHashMap<>();
+    private final String tooltipKey;
 
-    BoxEdgingBlock(Settings settings) {
+    BoxEdgingBlock(Settings settings, String tooltipKey) {
         super(settings);
+        this.tooltipKey = tooltipKey;
         setDefaultState(getStateManager().getDefaultState().with(AXIS, Direction.Axis.Z).with(TALL, false)
             .with(LAYERS, 8)
             .with(Properties.NORTH, false).with(Properties.EAST, false)
@@ -137,7 +139,7 @@ final class BoxEdgingBlock extends Block {
 
     @Override
     public void appendTooltip(ItemStack stack, BlockView world, List<Text> tooltip, TooltipContext context) {
-        tooltip.add(Text.translatable("tooltip.botanikos.box_edging").formatted(Formatting.GRAY));
+        tooltip.add(Text.translatable(tooltipKey).formatted(Formatting.GRAY));
     }
 
     @Override

@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "botanikos:box_edging"
+    "botanikos:box_edging",
+    "botanikos:yew_hedge"
   ]
 }

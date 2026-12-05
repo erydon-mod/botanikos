@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
@@ -21,6 +20,7 @@ import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
 import net.fabricmc.fabric.api.renderer.v1.model.ForwardingBakedModel;
 import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
 import net.fabricmc.fabric.api.util.TriState;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.model.BakedModel;
@@ -37,29 +37,35 @@ import net.minecraft.util.math.random.Random;
 import net.minecraft.world.BlockRenderView;
 
 final class BoxEdgingModels {
-    private static final SpriteIdentifier LEAVES = sprite("topiary_buxus");
-    private static final SpriteIdentifier SPRIGS = sprite("topiary_buxus_sprig");
-    private static final SpriteIdentifier REPEAT = sprite("box_edging_repeat");
     private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
 
     private BoxEdgingModels() {
     }
 
     static void register() {
-        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutoutMipped(), Botanikos.BOX_EDGING);
-        ColorProviderRegistry.ITEM.register((stack, shade) -> shade * 0x00010101, Botanikos.BOX_EDGING);
+        Block[] blocks = {Botanikos.BOX_EDGING, Botanikos.YEW_HEDGE};
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutoutMipped(), blocks);
+        ColorProviderRegistry.ITEM.register((stack, shade) -> shade * 0x00010101, blocks);
+        Map<String, Style> styles = Map.of(
+            Botanikos.BOX_EDGING_ID.getPath(), new Style(Botanikos.BOX_EDGING, TopiaryMesh.Species.BUXUS,
+                sprite("topiary_buxus"), sprite("topiary_buxus_sprig"), sprite("box_edging_repeat")),
+            Botanikos.YEW_HEDGE_ID.getPath(), new Style(Botanikos.YEW_HEDGE, TopiaryMesh.Species.YEW,
+                sprite("topiary_yew"), sprite("topiary_yew_sprig"), sprite("yew_hedge_repeat"))
+        );
         ModelLoadingPlugin.register(context -> {
-            AtomicReference<AtlasMeshes> atlas = new AtomicReference<>();
+            Map<Style, AtlasMeshes> atlases = new ConcurrentHashMap<>();
             context.modifyModelAfterBake().register((model, bake) -> {
                 if (model == null || !(bake.id() instanceof ModelIdentifier id)
-                    || !id.getNamespace().equals(Botanikos.BOX_EDGING_ID.getNamespace())
-                    || !id.getPath().equals(Botanikos.BOX_EDGING_ID.getPath())) {
+                    || !id.getNamespace().equals(Botanikos.BOX_EDGING_ID.getNamespace())) {
                     return model;
                 }
-                AtlasMeshes meshes = atlas.updateAndGet(existing -> existing == null
-                    ? new AtlasMeshes(bake.textureGetter().apply(LEAVES), bake.textureGetter().apply(SPRIGS),
-                        bake.textureGetter().apply(REPEAT))
-                    : existing);
+                Style style = styles.get(id.getPath());
+                if (style == null) {
+                    return model;
+                }
+                AtlasMeshes meshes = atlases.computeIfAbsent(style, variety -> new AtlasMeshes(variety,
+                    bake.textureGetter().apply(variety.leaves), bake.textureGetter().apply(variety.sprigs),
+                    bake.textureGetter().apply(variety.repeat)));
                 return new EdgingModel(model, meshes, id.getVariant().equals("inventory"));
             });
         });
@@ -73,8 +79,8 @@ final class BoxEdgingModels {
         return BoxEdgingMesh.profileKey(BoxEdgingBlock.connectionMask(state), state.get(BoxEdgingBlock.AXIS) == Direction.Axis.X);
     }
 
-    private static int neighborProfile(BlockState state) {
-        return state.isOf(Botanikos.BOX_EDGING) ? profile(state) : BoxEdgingMesh.NO_CONTACT;
+    private static int neighborProfile(BlockState state, Block block) {
+        return state.isOf(block) ? profile(state) : BoxEdgingMesh.NO_CONTACT;
     }
 
     private static final class EdgingModel extends ForwardingBakedModel {
@@ -84,7 +90,8 @@ final class BoxEdgingModels {
         EdgingModel(BakedModel model, AtlasMeshes meshes, boolean item) {
             wrapped = model;
             this.meshes = meshes;
-            inventory = item ? meshes.bake(BoxEdgingMesh.build(0, true, false, 0, -1, -1), true) : null;
+            inventory = item ? meshes.bake(BoxEdgingMesh.build(0, false, false, 0, -1, -1, 0, 8,
+                0, 0, 0, meshes.style.species), true) : null;
         }
 
         @Override
@@ -107,7 +114,7 @@ final class BoxEdgingModels {
             if (inventory != null) {
                 return face == null ? inventory : List.of();
             }
-            BlockState actual = state == null ? Botanikos.BOX_EDGING.getDefaultState() : state;
+            BlockState actual = state == null ? meshes.style.block.getDefaultState() : state;
             VanillaFaces fallback = meshes.fallback(profile(actual), actual.get(BoxEdgingBlock.TALL),
                 actual.get(BoxEdgingBlock.LAYERS));
             if (face == null) {
@@ -153,11 +160,12 @@ final class BoxEdgingModels {
                 return;
             }
             BlockPos.Mutable cursor = new BlockPos.Mutable();
-            int shorter = shorterNeighbors(world, pos.getX(), pos.getY(), pos.getZ(), key, cursor);
-            int above = neighborProfile(world.getBlockState(cursor.set(pos, Direction.UP)));
-            int below = neighborProfile(world.getBlockState(cursor.set(pos, Direction.DOWN)));
+            Block block = meshes.style.block;
+            int shorter = shorterNeighbors(world, pos.getX(), pos.getY(), pos.getZ(), key, cursor, block);
+            int above = neighborProfile(world.getBlockState(cursor.set(pos, Direction.UP)), block);
+            int below = neighborProfile(world.getBlockState(cursor.set(pos, Direction.DOWN)), block);
             int belowShorter = below == BoxEdgingMesh.NO_CONTACT ? 0
-                : shorterNeighbors(world, pos.getX(), pos.getY() - 1, pos.getZ(), below, cursor);
+                : shorterNeighbors(world, pos.getX(), pos.getY() - 1, pos.getZ(), below, cursor, block);
             int visible = BoxEdgingFootprint.stepProfile(key, below, belowShorter);
             int borrowed = visible & ~key & 15;
             int roundedBase = belowShorter & ~key;
@@ -205,13 +213,14 @@ final class BoxEdgingModels {
         }
     }
 
-    private static int shorterNeighbors(BlockRenderView world, int x, int y, int z, int key, BlockPos.Mutable cursor) {
+    private static int shorterNeighbors(BlockRenderView world, int x, int y, int z, int key, BlockPos.Mutable cursor,
+                                        Block block) {
         int shorter = 0;
         for (int side = 0; side < SIDES.length; side++) {
             int bit = 1 << side;
             if ((key & bit) != 0) {
                 BlockState adjacent = world.getBlockState(cursor.set(x, y, z).move(SIDES[side]));
-                if (adjacent.isOf(Botanikos.BOX_EDGING) && !adjacent.get(BoxEdgingBlock.TALL)) {
+                if (adjacent.isOf(block) && !adjacent.get(BoxEdgingBlock.TALL)) {
                     shorter |= bit;
                 }
             }
@@ -220,6 +229,7 @@ final class BoxEdgingModels {
     }
 
     private static final class AtlasMeshes {
+        private final Style style;
         private final Sprite leaves;
         private final Sprite sprigs;
         private final Sprite canopy;
@@ -233,10 +243,11 @@ final class BoxEdgingModels {
         private final Map<Contact, Mesh> contact = new ConcurrentHashMap<>();
         private final Cache<AccentKey, AccentMeshes> accents = CacheBuilder.newBuilder().maximumSize(192).build();
 
-        AtlasMeshes(Sprite leaves, Sprite sprigs, Sprite sheet) {
+        AtlasMeshes(Style style, Sprite leaves, Sprite sprigs, Sprite sheet) {
+            this.style = style;
             this.leaves = leaves;
             this.sprigs = sprigs;
-            useSheet = sheet.getContents().getId().equals(REPEAT.getTextureId());
+            useSheet = sheet.getContents().getId().equals(style.repeat.getTextureId());
             canopy = useSheet ? sheet : leaves;
             phases = phases(canopy);
         }
@@ -263,7 +274,7 @@ final class BoxEdgingModels {
                 List<BakedQuad> quads = new ArrayList<>(bake(BoxEdgingMesh.seat(geometry.body(), layers, tall), false));
                 quads.addAll(bake(BoxEdgingMesh.seat(geometry.upperWalls(), layers, tall), false));
                 quads.addAll(bake(BoxEdgingMesh.seat(geometry.lowerWalls(), layers, tall), false));
-                BoxEdgingMesh.Accents accents = BoxEdgingMesh.accents(key, tall, 0, 0, key, null, 0);
+                BoxEdgingMesh.Accents accents = BoxEdgingMesh.accents(key, tall, 0, 0, key, null, 0, style.species);
                 quads.addAll(bake(BoxEdgingMesh.seat(accents.walls(), layers, tall), false));
                 List<BakedQuad> roof = new ArrayList<>(bake(BoxEdgingMesh.seat(geometry.roof(), layers, tall), false));
                 roof.addAll(bake(BoxEdgingMesh.seat(accents.roof(), layers, tall), false));
@@ -293,7 +304,7 @@ final class BoxEdgingModels {
                 return existing;
             }
             BoxEdgingMesh.Accents geometry = BoxEdgingMesh.accents(key.profile, key.tall, key.roundedBase,
-                key.roundedTop, key.links, key.covering, key.phase);
+                key.roundedTop, key.links, key.covering, key.phase, style.species);
             AccentMeshes baked = new AccentMeshes(mesh(geometry.walls(), key.layers, key.tall),
                 mesh(geometry.roof(), key.layers, key.tall));
             AccentMeshes shared = accents.asMap().putIfAbsent(key, baked);
@@ -418,6 +429,10 @@ final class BoxEdgingModels {
             return new TopiaryMesh.Vertex(vertex.position(), BoxEdgingMesh.textureU(face, vertex, 0, 0, 0),
                 BoxEdgingMesh.textureV(face, vertex, 0, 0, 0), vertex.tone());
         }
+    }
+
+    private record Style(Block block, TopiaryMesh.Species species, SpriteIdentifier leaves, SpriteIdentifier sprigs,
+                         SpriteIdentifier repeat) {
     }
 
     private record Parts(Mesh body, Mesh roof, Mesh bottom, Mesh upperWalls, Mesh lowerWalls, List<PortMeshes> ports) {

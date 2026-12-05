@@ -1,0 +1,7 @@
+{
+  "parent": "botanikos:block/box_edging",
+  "textures": {
+    "particle": "botanikos:block/topiary_yew",
+    "foliage": "botanikos:block/topiary_yew"
+  }
+}

@@ -3,6 +3,10 @@
     {
       "type": "single",
       "resource": "botanikos:block/box_edging_repeat"
+    },
+    {
+      "type": "single",
+      "resource": "botanikos:block/yew_hedge_repeat"
     }
   ]
 }

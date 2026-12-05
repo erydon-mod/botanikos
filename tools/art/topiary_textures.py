@@ -207,3 +207,4 @@ if __name__ == "__main__":
         sprigs(name, rng).save(TEXTURES / f"topiary_{name}_sprig.png", optimize=True)
     stem(Random(95481)).save(TEXTURES / "topiary_stem.png", optimize=True)
     foliage("buxus", Random(167043), blocks=6).save(TEXTURES / "box_edging_repeat.png", optimize=True)
+    foliage("yew", Random(176539), blocks=6).save(TEXTURES / "yew_hedge_repeat.png", optimize=True)
