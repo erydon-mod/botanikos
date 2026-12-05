@@ -39,6 +39,19 @@ final class BoxEdgingFootprint {
             || Math.abs(dz) <= halfWidth && (mask & (dx < 0.0f ? WEST : EAST)) != 0;
     }
 
+    static boolean contains(int mask, boolean xAxis, float x, float z, float halfWidth, int roundedPorts) {
+        return contains(mask, xAxis, x, z, halfWidth)
+            && ((roundedPorts & NORTH) == 0 || insideCap(z, x, halfWidth))
+            && ((roundedPorts & EAST) == 0 || insideCap(1.0f - x, z, halfWidth))
+            && ((roundedPorts & SOUTH) == 0 || insideCap(1.0f - z, x, halfWidth))
+            && ((roundedPorts & WEST) == 0 || insideCap(x, z, halfWidth));
+    }
+
+    private static boolean insideCap(float inward, float across, float halfWidth) {
+        return inward >= HALF_WIDTH
+            || distanceSquared(inward - HALF_WIDTH, across - 0.5f) <= halfWidth * halfWidth;
+    }
+
     private static float distanceSquared(float x, float z) {
         return x * x + z * z;
     }

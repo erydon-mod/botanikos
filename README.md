@@ -1,4 +1,4 @@
-# Botanikos 0.1.8
+# Botanikos 0.1.9
 
 Botanikos adds boxwood hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look in **Natural Blocks** for the garden blocks.
 
@@ -6,7 +6,7 @@ Botanikos adds boxwood hedges, clipped topiary and directional lawns to Fabric o
 
 Place **Boxwood Hedge** (`botanikos:box_edging`) along a path or around a bed. A single row is half a block wide and half a block high. Adjacent pieces join across block boundaries. Two perpendicular neighbours form a rounded bend, and three or four form a junction. The hedge uses the same 64-pixel leaf artwork as the Buxus balls on a continuous six-by-six repeat.
 
-Stack a second piece to make a two-block-high hedge. The low edging meets the taller hedge at a single vertical step. Each further piece adds one block, up to the world's build height. A piece left on its own vertically returns to half height. Players can walk through the hedge and select it by its outline.
+Stack a second piece to make a two-block-high hedge. The low edging meets the taller hedge in a single rise with a rounded end and protruding leaves. Each further piece adds one block, up to the world's build height. A piece left on its own vertically returns to half height. Players can walk through the hedge and select it by its outline.
 
 Place the hedge directly on layered ground to seat it at that height. Pieces at the same seating height join. When the groundwork changes height, each run ends in a rounded cap.
 

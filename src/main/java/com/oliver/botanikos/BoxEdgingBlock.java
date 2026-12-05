@@ -2,6 +2,7 @@ package com.oliver.botanikos;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -34,8 +35,10 @@ final class BoxEdgingBlock extends Block {
         Direction.SOUTH, Properties.SOUTH, Direction.WEST, Properties.WEST);
     private static final int ISOLATED_X = 16;
     private static final int SHAPE_RESOLUTION = 16;
+    private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
     private static final VoxelShape[][] SHORT_SHAPES = buildShapes(false);
     private static final VoxelShape[][] TALL_SHAPES = buildShapes(true);
+    private static final Map<StepShape, VoxelShape> STEP_SHAPES = new ConcurrentHashMap<>();
 
     BoxEdgingBlock(Settings settings) {
         super(settings);
@@ -88,25 +91,36 @@ final class BoxEdgingBlock extends Block {
     @Override
     public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
         int mask = connectionMask(state);
-        int profile = mask == 0 && state.get(AXIS) == Direction.Axis.X ? ISOLATED_X : mask;
+        int nativeProfile = mask == 0 && state.get(AXIS) == Direction.Axis.X ? ISOLATED_X : mask;
         int layers = state.get(LAYERS) - 1;
-        return state.get(TALL) ? TALL_SHAPES[layers][stepProfile(world, pos, profile)] : SHORT_SHAPES[layers][profile];
-    }
-
-    private int stepProfile(BlockView world, BlockPos pos, int profile) {
+        if (!state.get(TALL)) {
+            return SHORT_SHAPES[layers][nativeProfile];
+        }
         BlockPos belowPos = pos.down();
         BlockState below = world.getBlockState(belowPos);
-        if (below.isOf(this)) {
-            for (Direction side : Direction.Type.HORIZONTAL) {
-                if (below.get(CONNECTIONS.get(side))) {
-                    BlockState neighbor = world.getBlockState(belowPos.offset(side));
-                    if (neighbor.isOf(this) && !neighbor.get(TALL)) {
-                        return BoxEdgingFootprint.stepProfile(profile, connectionMask(below), 1);
-                    }
+        int belowMask = below.isOf(this) ? connectionMask(below) : -1;
+        int belowShorter = belowMask < 0 ? 0 : shorterNeighbors(world, belowPos, belowMask);
+        int profile = BoxEdgingFootprint.stepProfile(nativeProfile, belowMask, belowShorter);
+        int lowerCaps = belowShorter & ~mask;
+        int upperCaps = lowerCaps | shorterNeighbors(world, pos, mask);
+        if (upperCaps == 0) {
+            return TALL_SHAPES[layers][profile];
+        }
+        return STEP_SHAPES.computeIfAbsent(new StepShape(profile, layers + 1, lowerCaps, upperCaps), BoxEdgingBlock::buildStep);
+    }
+
+    private int shorterNeighbors(BlockView world, BlockPos pos, int mask) {
+        int shorter = 0;
+        for (int i = 0; i < SIDES.length; i++) {
+            int bit = 1 << i;
+            if ((mask & bit) != 0) {
+                BlockState neighbor = world.getBlockState(pos.offset(SIDES[i]));
+                if (neighbor.isOf(this) && !neighbor.get(TALL)) {
+                    shorter |= bit;
                 }
             }
         }
-        return profile;
+        return shorter;
     }
 
     @Override
@@ -166,27 +180,45 @@ final class BoxEdgingBlock extends Block {
 
     private static VoxelShape[] buildShapes(float bottom, float top) {
         VoxelShape[] shapes = new VoxelShape[ISOLATED_X + 1];
-        float step = 1.0f / SHAPE_RESOLUTION;
         for (int i = 0; i < shapes.length; i++) {
-            boolean xAxis = i == ISOLATED_X;
-            int mask = xAxis ? 0 : i;
-            VoxelShape shape = VoxelShapes.empty();
-            for (int z = 0; z < SHAPE_RESOLUTION; z++) {
-                int start = -1;
-                for (int x = 0; x <= SHAPE_RESOLUTION; x++) {
-                    boolean inside = BoxEdgingFootprint.contains(mask, xAxis, (x + 0.5f) * step,
-                        (z + 0.5f) * step, BoxEdgingFootprint.HALF_WIDTH);
-                    if (inside && start == -1) {
-                        start = x;
-                    } else if (!inside && start != -1) {
-                        shape = VoxelShapes.union(shape, VoxelShapes.cuboid(start * step, bottom, z * step,
-                            x * step, top, (z + 1) * step));
-                        start = -1;
-                    }
-                }
-            }
-            shapes[i] = shape;
+            shapes[i] = buildShape(i, bottom, top, 0);
         }
         return shapes;
+    }
+
+    private static VoxelShape buildStep(StepShape step) {
+        float bottom = PlantingSurface.verticalOffset(step.layers);
+        if (step.lowerCaps == step.upperCaps) {
+            return buildShape(step.profile, bottom, 1.0f, step.upperCaps);
+        }
+        float shortRoof = bottom + 0.5f;
+        VoxelShape lower = step.lowerCaps == 0 ? SHORT_SHAPES[step.layers - 1][step.profile]
+            : buildShape(step.profile, bottom, shortRoof, step.lowerCaps);
+        return VoxelShapes.union(lower, buildShape(step.profile, shortRoof, 1.0f, step.upperCaps));
+    }
+
+    private static VoxelShape buildShape(int profile, float bottom, float top, int roundedPorts) {
+        float step = 1.0f / SHAPE_RESOLUTION;
+        boolean xAxis = profile == ISOLATED_X;
+        int mask = xAxis ? 0 : profile;
+        VoxelShape shape = VoxelShapes.empty();
+        for (int z = 0; z < SHAPE_RESOLUTION; z++) {
+            int start = -1;
+            for (int x = 0; x <= SHAPE_RESOLUTION; x++) {
+                boolean inside = BoxEdgingFootprint.contains(mask, xAxis, (x + 0.5f) * step,
+                    (z + 0.5f) * step, BoxEdgingFootprint.HALF_WIDTH, roundedPorts);
+                if (inside && start == -1) {
+                    start = x;
+                } else if (!inside && start != -1) {
+                    shape = VoxelShapes.union(shape, VoxelShapes.cuboid(start * step, bottom, z * step,
+                        x * step, top, (z + 1) * step));
+                    start = -1;
+                }
+            }
+        }
+        return shape;
+    }
+
+    private record StepShape(int profile, int layers, int lowerCaps, int upperCaps) {
     }
 }

@@ -142,7 +142,7 @@ final class BoxEdgingModels {
                                boolean tall, int layers) {
             QuadEmitter emitter = context.getEmitter();
             if (!tall) {
-                Parts parts = meshes.parts(key, false, layers);
+                Parts parts = meshes.parts(key, false, layers, 0, 0);
                 parts.body.outputTo(emitter);
                 parts.roof.outputTo(emitter);
                 if (layers < 8 || !context.isFaceCulled(Direction.DOWN)) {
@@ -158,7 +158,9 @@ final class BoxEdgingModels {
                 : shorterNeighbors(world, pos.getX(), pos.getY() - 1, pos.getZ(), below, cursor);
             int visible = BoxEdgingFootprint.stepProfile(key, below, belowShorter);
             int borrowed = visible & ~key & 15;
-            Parts parts = meshes.parts(visible, true, layers);
+            int roundedBase = belowShorter & ~key;
+            int roundedTop = roundedBase | shorter;
+            Parts parts = meshes.parts(visible, true, layers, roundedBase, roundedTop);
             parts.body.outputTo(emitter);
             for (int side = 0; side < SIDES.length; side++) {
                 int bit = 1 << side;
@@ -178,13 +180,15 @@ final class BoxEdgingModels {
             if (above != BoxEdgingMesh.NO_CONTACT) {
                 parts.upperWalls.outputTo(emitter);
                 int upper = BoxEdgingFootprint.stepProfile(above, key, shorter);
-                meshes.emitContact(emitter, new Contact(visible, upper, true, layers));
+                meshes.emitContact(emitter, new Contact(new BoxEdgingMesh.Profile(visible, roundedTop),
+                    new BoxEdgingMesh.Profile(upper, shorter & ~above), true, layers));
             } else if (!context.isFaceCulled(Direction.UP)) {
                 parts.roof.outputTo(emitter);
             }
             if (below != BoxEdgingMesh.NO_CONTACT) {
                 parts.lowerWalls.outputTo(emitter);
-                meshes.emitContact(emitter, new Contact(visible, below, false, layers));
+                meshes.emitContact(emitter, new Contact(new BoxEdgingMesh.Profile(visible, roundedBase),
+                    new BoxEdgingMesh.Profile(below, belowShorter), false, layers));
             } else if (layers < 8 || !context.isFaceCulled(Direction.DOWN)) {
                 parts.bottom.outputTo(emitter);
             }
@@ -224,16 +228,20 @@ final class BoxEdgingModels {
             phases = phases(useSheet ? sheet : leaves);
         }
 
-        Parts parts(int key, boolean tall, int layers) {
-            int index = (key * 2 + (tall ? 1 : 0)) * 8 + layers - 1;
-            return parts.computeIfAbsent(index, id -> {
-                BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(key, tall);
-                return new Parts(mesh(geometry.body(), layers, tall), mesh(geometry.roof(), layers, tall),
-                    mesh(geometry.bottom(), layers, tall), mesh(geometry.upperWalls(), layers, tall),
-                    mesh(geometry.lowerWalls(), layers, tall), geometry.ports().stream()
-                    .map(port -> new PortMeshes(mesh(port.raised(), layers, tall), mesh(port.full(), layers, tall),
-                        mesh(port.upper(), layers, tall), mesh(port.lower(), layers, tall))).toList());
-            });
+        Parts parts(int key, boolean tall, int layers, int roundedBase, int roundedTop) {
+            int index = ((key * 2 + (tall ? 1 : 0)) * 8 + layers - 1) * 256 + (roundedBase & 15) * 16 + (roundedTop & 15);
+            Parts existing = parts.get(index);
+            if (existing != null) {
+                return existing;
+            }
+            BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(key, tall, roundedBase, roundedTop);
+            Parts baked = new Parts(mesh(geometry.body(), layers, tall), mesh(geometry.roof(), layers, tall),
+                mesh(geometry.bottom(), layers, tall), mesh(geometry.upperWalls(), layers, tall),
+                mesh(geometry.lowerWalls(), layers, tall), geometry.ports().stream()
+                .map(port -> new PortMeshes(mesh(port.raised(), layers, tall), mesh(port.full(), layers, tall),
+                    mesh(port.upper(), layers, tall), mesh(port.lower(), layers, tall))).toList());
+            Parts shared = parts.size() < 384 ? parts.putIfAbsent(index, baked) : null;
+            return shared == null ? baked : shared;
         }
 
         VanillaFaces fallback(int key, boolean tall, int layers) {
@@ -263,10 +271,10 @@ final class BoxEdgingModels {
         }
 
         void emitContact(QuadEmitter emitter, Contact join) {
-            if (join.key != join.neighbor) {
+            if (!join.owned.equals(join.neighbor)) {
                 Mesh existing = contact.get(join);
                 if (existing == null) {
-                    Mesh baked = mesh(BoxEdgingMesh.contact(join.key, true, join.neighbor, join.top), join.layers, true);
+                    Mesh baked = mesh(BoxEdgingMesh.contact(join.owned, join.neighbor, join.top), join.layers, true);
                     if (contact.size() < 512) {
                         existing = contact.putIfAbsent(join, baked);
                     }
@@ -377,6 +385,6 @@ final class BoxEdgingModels {
                                 List<List<BakedQuad>> ends) {
     }
 
-    private record Contact(int key, int neighbor, boolean top, int layers) {
+    private record Contact(BoxEdgingMesh.Profile owned, BoxEdgingMesh.Profile neighbor, boolean top, int layers) {
     }
 }
