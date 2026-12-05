@@ -1,0 +1,4 @@
+{
+  "parent": "botanikos:block/box_edging",
+  "gui_light": "front"
+}

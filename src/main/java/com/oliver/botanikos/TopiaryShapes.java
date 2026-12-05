@@ -2,17 +2,36 @@ package com.oliver.botanikos;
 
 import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.util.function.BooleanBiFunction;
 
 final class TopiaryShapes {
     private static final int SLICES = 8;
     private static final double SLICE = 1.0 / SLICES;
     private static final VoxelShape[][] SHAPES = {build(1), build(2), build(3)};
+    private static final VoxelShape[][] WHOLE = {{}, wholeShapes(2), wholeShapes(3)};
 
     private TopiaryShapes() {
     }
 
     static VoxelShape forPart(int size, int part) {
         return SHAPES[size - 1][part];
+    }
+
+    static VoxelShape whole(int size, int corner) {
+        return WHOLE[size - 1][corner];
+    }
+
+    private static VoxelShape[] wholeShapes(int size) {
+        VoxelShape shape = VoxelShapes.empty();
+        for (int part = 0; part < size * size * size; part++) {
+            shape = VoxelShapes.combine(shape, forPart(size, part).offset(part % size, part / (size * size),
+                part / size % size), BooleanBiFunction.OR);
+        }
+        shape = shape.simplify();
+        if (size == 3) {
+            return new VoxelShape[]{shape.offset(-1, 0, -1)};
+        }
+        return new VoxelShape[]{shape, shape.offset(-1, 0, 0), shape.offset(0, 0, -1), shape.offset(-1, 0, -1)};
     }
 
     private static VoxelShape[] build(int size) {

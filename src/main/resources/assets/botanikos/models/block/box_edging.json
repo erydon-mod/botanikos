@@ -1,0 +1,22 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "botanikos:block/topiary_buxus",
+    "foliage": "botanikos:block/topiary_buxus"
+  },
+  "elements": [
+    {
+      "from": [4, 0, 0],
+      "to": [12, 8, 16],
+      "faces": {
+        "down": { "texture": "#foliage" },
+        "up": { "texture": "#foliage" },
+        "north": { "texture": "#foliage" },
+        "east": { "texture": "#foliage" },
+        "south": { "texture": "#foliage" },
+        "west": { "texture": "#foliage" }
+      }
+    }
+  ]
+}

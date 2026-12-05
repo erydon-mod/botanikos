@@ -101,7 +101,8 @@ def generateTopiaryModels = tasks.register('generateTopiaryModels') {
             for (int size = 1; size <= suffixes.size(); size++) {
                 String id = base + suffixes[size - 1]
                 def variants = [:]
-                for (int part = 0; part < size * size * size; part++) {
+                int states = [1, 12, 28][size - 1]
+                for (int part = 0; part < states; part++) {
                     variants[size == 1 ? '' : "part=${part}".toString()] = [model: blockModel]
                 }
                 writeModel("blockstates/${id}", [variants: variants])

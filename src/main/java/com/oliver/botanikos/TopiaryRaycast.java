@@ -1,0 +1,178 @@
+package com.oliver.botanikos;
+
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.function.Supplier;
+import net.minecraft.block.BlockState;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkSectionPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.BlockView;
+import net.minecraft.world.RaycastContext;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.WorldChunk;
+
+public final class TopiaryRaycast {
+    private static final ThreadLocal<RaycastContext> VANILLA_PASS = new ThreadLocal<>();
+    private static final double CELL_EPSILON = 1.0e-7;
+
+    private TopiaryRaycast() {
+    }
+
+    public interface ContextAccess {
+        RaycastContext.ShapeType botanikos$shapeType();
+    }
+
+    public static boolean isOutline(RaycastContext context) {
+        return ((ContextAccess) context).botanikos$shapeType() == RaycastContext.ShapeType.OUTLINE;
+    }
+
+    public static boolean skipAnchorShape(RaycastContext context, BlockState state) {
+        return VANILLA_PASS.get() == context && TopiaryBlock.isCrownAnchor(state);
+    }
+
+    public static BlockHitResult cast(World world, RaycastContext context, Supplier<BlockHitResult> vanillaRay) {
+        RaycastContext previous = VANILLA_PASS.get();
+        BlockHitResult vanilla;
+        // An oversized shape can hit beyond the current voxel. Let vanilla find the closer resident first.
+        VANILLA_PASS.set(context);
+        try {
+            vanilla = vanillaRay.get();
+        } finally {
+            if (previous == null) {
+                VANILLA_PASS.remove();
+            } else {
+                VANILLA_PASS.set(previous);
+            }
+        }
+
+        Vec3d stop = vanilla.getPos();
+        if (context.getStart().equals(stop)) {
+            return vanilla;
+        }
+        Search search = new Search(world, context, vanilla);
+        return BlockView.raycast(context.getStart(), stop, search, Search::visit, cursor -> cursor.best);
+    }
+
+    private static final class Search {
+        private final World world;
+        private final Vec3d start;
+        private final Vec3d end;
+        // Null values remember loaded sections without crowns as well as unavailable sections.
+        private final Long2ObjectOpenHashMap<ChunkSection> sections = new Long2ObjectOpenHashMap<>(8);
+        private LongOpenHashSet tested;
+        private long windowMin = Long.MIN_VALUE;
+        private long windowMax = Long.MIN_VALUE;
+        private boolean windowHasCrowns;
+        private BlockHitResult best;
+        private double bestDistance;
+
+        Search(World world, RaycastContext context, BlockHitResult vanilla) {
+            this.world = world;
+            start = context.getStart();
+            end = context.getEnd();
+            best = vanilla;
+            bestDistance = vanilla.getType() == HitResult.Type.MISS
+                ? Double.POSITIVE_INFINITY : start.squaredDistanceTo(vanilla.getPos());
+        }
+
+        BlockHitResult visit(BlockPos cell) {
+            // Both anchor sizes extend at most one cell sideways and two cells upward.
+            int minX = cell.getX() - 1;
+            int minY = cell.getY() - 2;
+            int minZ = cell.getZ() - 1;
+            int maxX = cell.getX() + 1;
+            int maxY = cell.getY();
+            int maxZ = cell.getZ() + 1;
+            if (hasCrowns(minX, minY, minZ, maxX, maxY, maxZ)) {
+                if (tested == null) {
+                    tested = new LongOpenHashSet();
+                }
+                for (int y = minY; y <= maxY; y++) {
+                    for (int z = minZ; z <= maxZ; z++) {
+                        for (int x = minX; x <= maxX; x++) {
+                            testAnchor(x, y, z);
+                        }
+                    }
+                }
+            }
+            // A candidate discovered early in the adjacent-cell search can lie past later candidates.
+            return inCell(best.getPos(), cell) ? best : null;
+        }
+
+        private boolean hasCrowns(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+            int lowSectionX = ChunkSectionPos.getSectionCoord(minX);
+            int lowSectionY = ChunkSectionPos.getSectionCoord(minY);
+            int lowSectionZ = ChunkSectionPos.getSectionCoord(minZ);
+            int highSectionX = ChunkSectionPos.getSectionCoord(maxX);
+            int highSectionY = ChunkSectionPos.getSectionCoord(maxY);
+            int highSectionZ = ChunkSectionPos.getSectionCoord(maxZ);
+            long low = ChunkSectionPos.asLong(lowSectionX, lowSectionY, lowSectionZ);
+            long high = ChunkSectionPos.asLong(highSectionX, highSectionY, highSectionZ);
+            if (low != windowMin || high != windowMax) {
+                windowMin = low;
+                windowMax = high;
+                windowHasCrowns = false;
+                for (int y = lowSectionY; y <= highSectionY; y++) {
+                    for (int z = lowSectionZ; z <= highSectionZ; z++) {
+                        for (int x = lowSectionX; x <= highSectionX; x++) {
+                            windowHasCrowns |= section(x, y, z) != null;
+                        }
+                    }
+                }
+            }
+            return windowHasCrowns;
+        }
+
+        private ChunkSection section(int x, int y, int z) {
+            long key = ChunkSectionPos.asLong(x, y, z);
+            ChunkSection section = sections.get(key);
+            if (section != null || sections.containsKey(key)) {
+                return section;
+            }
+            int index = world.sectionCoordToIndex(y);
+            if (index >= 0 && index < world.countVerticalSections()) {
+                WorldChunk chunk = world.getChunkManager().getWorldChunk(x, z);
+                if (chunk != null) {
+                    ChunkSection candidate = chunk.getSection(index);
+                    if (!candidate.isEmpty() && candidate.hasAny(TopiaryBlock::isCrownAnchor)) {
+                        section = candidate;
+                    }
+                }
+            }
+            sections.put(key, section);
+            return section;
+        }
+
+        private void testAnchor(int x, int y, int z) {
+            ChunkSection section = section(ChunkSectionPos.getSectionCoord(x), ChunkSectionPos.getSectionCoord(y),
+                ChunkSectionPos.getSectionCoord(z));
+            if (section == null || !tested.add(BlockPos.asLong(x, y, z))) {
+                return;
+            }
+            BlockState state = section.getBlockState(ChunkSectionPos.getLocalCoord(x), ChunkSectionPos.getLocalCoord(y),
+                ChunkSectionPos.getLocalCoord(z));
+            if (!TopiaryBlock.isCrownAnchor(state)) {
+                return;
+            }
+            BlockPos anchor = new BlockPos(x, y, z);
+            BlockHitResult hit = state.getOutlineShape(world, anchor).raycast(start, end, anchor);
+            if (hit != null) {
+                double distance = start.squaredDistanceTo(hit.getPos());
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = hit;
+                }
+            }
+        }
+    }
+
+    private static boolean inCell(Vec3d point, BlockPos cell) {
+        return point.x >= cell.getX() - CELL_EPSILON && point.x <= cell.getX() + 1.0 + CELL_EPSILON
+            && point.y >= cell.getY() - CELL_EPSILON && point.y <= cell.getY() + 1.0 + CELL_EPSILON
+            && point.z >= cell.getZ() - CELL_EPSILON && point.z <= cell.getZ() + 1.0 + CELL_EPSILON;
+    }
+}

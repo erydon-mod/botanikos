@@ -1,10 +1,18 @@
-# Botanikos 0.1.5
+# Botanikos 0.1.6
 
-Botanikos adds clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look in **Natural Blocks** for both.
+Botanikos adds box edging, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look in **Natural Blocks** for the garden blocks.
+
+### Box Edging
+
+Place **Box Edging** (`botanikos:box_edging`) along a path or around a bed. A single row is half a block wide and half a block high. Adjacent pieces join across block boundaries. Two perpendicular neighbours form a rounded bend, and three or four form a junction. The foliage uses the same leaves as the Buxus balls.
+
+Stack a second piece to make a two-block-high hedge. Both pieces fill their full height. Each further piece adds one block, up to the world's build height. Removing pieces updates the hedge immediately. A piece left on its own vertically returns to half height.
 
 ### Topiary
 
-**Buxus** has small, rounded leaves in opposite pairs. **Yew** has darker sprays of flat needles. A short woody stem lifts each clipped crown just off the ground. Gaps in the outer foliage reveal darker leaves farther inside. Each shrub fits a one-, two- or three-block cube, and one item places the whole shrub. The leaf artwork keeps the same 64-pixel scale per block in every size.
+**Buxus** has small, rounded leaves in opposite pairs. **Yew** has darker sprays of flat needles. A short woody stem lifts each clipped crown just off the ground. Gaps in the outer foliage reveal darker leaves farther inside. The shrubs come in one-, two- and three-block sizes, with the same 64-pixel leaf scale throughout.
+
+Each ball occupies one planting block. Its crown can overlap neighbouring hedges, walls and other crowns. You can walk through the whole plant and point at the visible crown or stem to select it. Intact topiary planted in 0.1.5 keeps its position and automatically releases the extra cells once the whole shrub is loaded.
 
 The small balls use `botanikos:topiary_ball_buxus` and `botanikos:topiary_ball_yew`. Append `_medium` or `_large` for the two- and three-block forms.
 

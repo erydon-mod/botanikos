@@ -18,13 +18,18 @@ import net.minecraft.util.Identifier;
 public final class Botanikos implements ModInitializer {
     static final Identifier MOWED_LAWN_ID = new Identifier("botanikos", "mowed_lawn");
     static final Identifier MOWED_LAWN_LAYER_ID = new Identifier("botanikos", "mowed_lawn_layer");
+    static final Identifier BOX_EDGING_ID = new Identifier("botanikos", "box_edging");
     static final Block MOWED_LAWN = new MowedLawnBlock(lawnSettings());
     static final Block MOWED_LAWN_LAYER = new MowedLawnLayerBlock(lawnSettings().nonOpaque());
+    static final Block BOX_EDGING = new BoxEdgingBlock(AbstractBlock.Settings.create().mapColor(MapColor.GREEN)
+        .strength(0.35f).nonOpaque().sounds(BlockSoundGroup.AZALEA_LEAVES));
 
     @Override
     public void onInitialize() {
-        Item lawnItem = registerLawn(MOWED_LAWN_ID, MOWED_LAWN);
-        Item layerItem = registerLawn(MOWED_LAWN_LAYER_ID, MOWED_LAWN_LAYER);
+        LegacyTopiary.register();
+        Item lawnItem = registerBlockItem(MOWED_LAWN_ID, MOWED_LAWN);
+        Item layerItem = registerBlockItem(MOWED_LAWN_LAYER_ID, MOWED_LAWN_LAYER);
+        Item boxEdgingItem = registerBlockItem(BOX_EDGING_ID, BOX_EDGING);
         List<Item> topiaryItems = List.of(
             registerTopiary("topiary_ball_buxus", new TopiaryBlock(topiarySettings(MapColor.GREEN))),
             registerTopiary("topiary_ball_buxus_medium", new TopiaryBlock.Medium(topiarySettings(MapColor.GREEN))),
@@ -36,6 +41,7 @@ public final class Botanikos implements ModInitializer {
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.NATURAL).register(entries -> {
             entries.add(lawnItem);
             entries.add(layerItem);
+            entries.add(boxEdgingItem);
             topiaryItems.forEach(entries::add);
         });
     }
@@ -47,14 +53,14 @@ public final class Botanikos implements ModInitializer {
             .sounds(BlockSoundGroup.GRASS);
     }
 
-    private static Item registerLawn(Identifier id, Block block) {
+    private static Item registerBlockItem(Identifier id, Block block) {
         Registry.register(Registries.BLOCK, id, block);
         return Registry.register(Registries.ITEM, id, new BlockItem(block, new Item.Settings()));
     }
 
     private static AbstractBlock.Settings topiarySettings(MapColor mapColor) {
         return AbstractBlock.Settings.create().mapColor(mapColor).strength(0.35f)
-            .nonOpaque().sounds(BlockSoundGroup.AZALEA_LEAVES).pistonBehavior(PistonBehavior.BLOCK);
+            .nonOpaque().noCollision().sounds(BlockSoundGroup.AZALEA_LEAVES).pistonBehavior(PistonBehavior.BLOCK);
     }
 
     private static Item registerTopiary(String name, TopiaryBlock block) {

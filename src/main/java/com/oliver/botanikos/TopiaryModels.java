@@ -59,12 +59,19 @@ final class TopiaryModels {
                 List<List<TopiaryMesh.Face>> mesh = meshes.computeIfAbsent(variant,
                     key -> TopiaryMesh.build(key.size, key.species));
                 List<BakedQuad> quads = new ArrayList<>();
-                if (inventory) {
+                int partCount = variant.size * variant.size * variant.size;
+                if (inventory || part >= partCount) {
+                    float scale = inventory ? 1.0f / variant.size : 1.0f;
+                    int corner = part - partCount;
+                    int x = inventory ? 0 : variant.size == 3 ? 1 : corner % 2;
+                    int z = inventory ? 0 : variant.size == 3 ? 1 : corner / 2;
                     for (int cell = 0; cell < mesh.size(); cell++) {
-                        bakeFaces(quads, mesh.get(cell), leaves, sprigs, stem, cell, variant.size, 1.0f / variant.size, true);
+                        bakeFaces(quads, mesh.get(cell), leaves, sprigs, stem, cell % variant.size - x,
+                            cell / (variant.size * variant.size), cell / variant.size % variant.size - z,
+                            scale, inventory);
                     }
                 } else {
-                    bakeFaces(quads, mesh.get(part), leaves, sprigs, stem, 0, variant.size, 1.0f, false);
+                    bakeFaces(quads, mesh.get(part), leaves, sprigs, stem, 0, 0, 0, 1.0f, false);
                 }
                 return new Model(List.copyOf(quads), leaves, original.getTransformation(), original.getOverrides(),
                     original.isSideLit());
@@ -91,10 +98,7 @@ final class TopiaryModels {
     }
 
     private static void bakeFaces(List<BakedQuad> quads, List<TopiaryMesh.Face> faces, Sprite leaves, Sprite sprigs, Sprite stem,
-                                  int cell, int size, float scale, boolean inventory) {
-        int offsetX = cell % size;
-        int offsetY = cell / (size * size);
-        int offsetZ = cell / size % size;
+                                  int offsetX, int offsetY, int offsetZ, float scale, boolean inventory) {
         for (TopiaryMesh.Face face : faces) {
             TopiaryMesh.Vec normal = face.normal();
             Sprite sprite = face.stem() ? stem : face.sprig() ? sprigs : leaves;
@@ -107,8 +111,8 @@ final class TopiaryModels {
         }
     }
 
-    private static BakedQuad bakeFace(TopiaryMesh.Vertex a, TopiaryMesh.Vertex b, TopiaryMesh.Vertex c, TopiaryMesh.Vertex d,
-                                      Sprite sprite, TopiaryMesh.Vec normal, int x, int y, int z, float scale, int tint) {
+    static BakedQuad bakeFace(TopiaryMesh.Vertex a, TopiaryMesh.Vertex b, TopiaryMesh.Vertex c, TopiaryMesh.Vertex d,
+                              Sprite sprite, TopiaryMesh.Vec normal, int x, int y, int z, float scale, int tint) {
         int[] data = new int[32];
         int packedNormal = packNormal(normal.x()) | packNormal(normal.y()) << 8 | packNormal(normal.z()) << 16;
         boolean vertexShade = tint < 0;

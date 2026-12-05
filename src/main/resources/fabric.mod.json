@@ -3,9 +3,10 @@
   "id": "botanikos",
   "version": "${version}",
   "name": "Botanikos",
-  "description": "Dense Buxus and yew topiary, directional lawns and stackable turf for formal gardens.",
+  "description": "Connected box edging, clipped Buxus and yew topiary, and directional lawns for formal gardens.",
   "environment": "*",
   "mixins": [
+    "botanikos.topiary.mixins.json",
     { "config": "botanikos.axiom.mixins.json", "environment": "client" }
   ],
   "entrypoints": {

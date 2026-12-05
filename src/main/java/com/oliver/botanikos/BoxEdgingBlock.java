@@ -1,0 +1,137 @@
+package com.oliver.botanikos;
+
+import java.util.Map;
+import java.util.function.UnaryOperator;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.ShapeContext;
+import net.minecraft.item.ItemPlacementContext;
+import net.minecraft.state.StateManager;
+import net.minecraft.state.property.BooleanProperty;
+import net.minecraft.state.property.EnumProperty;
+import net.minecraft.state.property.Properties;
+import net.minecraft.util.BlockMirror;
+import net.minecraft.util.BlockRotation;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.BlockView;
+import net.minecraft.world.WorldAccess;
+
+final class BoxEdgingBlock extends Block {
+    static final BooleanProperty TALL = BooleanProperty.of("tall");
+    static final EnumProperty<Direction.Axis> AXIS = Properties.HORIZONTAL_AXIS;
+    private static final Map<Direction, BooleanProperty> CONNECTIONS = Map.of(
+        Direction.NORTH, Properties.NORTH, Direction.EAST, Properties.EAST,
+        Direction.SOUTH, Properties.SOUTH, Direction.WEST, Properties.WEST);
+    private static final int ISOLATED_X = 16;
+    private static final int SHAPE_RESOLUTION = 16;
+    private static final VoxelShape[] SHORT_SHAPES = buildShapes(0.5f);
+    private static final VoxelShape[] TALL_SHAPES = buildShapes(1.0f);
+
+    BoxEdgingBlock(Settings settings) {
+        super(settings);
+        setDefaultState(getStateManager().getDefaultState().with(AXIS, Direction.Axis.Z).with(TALL, false)
+            .with(Properties.NORTH, false).with(Properties.EAST, false)
+            .with(Properties.SOUTH, false).with(Properties.WEST, false));
+    }
+
+    @Override
+    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+        builder.add(AXIS, TALL, Properties.NORTH, Properties.EAST, Properties.SOUTH, Properties.WEST);
+    }
+
+    @Override
+    public BlockState getPlacementState(ItemPlacementContext context) {
+        BlockView world = context.getWorld();
+        BlockPos pos = context.getBlockPos();
+        BlockState state = getDefaultState().with(AXIS, context.getHorizontalPlayerFacing().getAxis())
+            .with(TALL, world.getBlockState(pos.up()).isOf(this) || world.getBlockState(pos.down()).isOf(this));
+        for (Direction side : Direction.Type.HORIZONTAL) {
+            state = state.with(CONNECTIONS.get(side), world.getBlockState(pos.offset(side)).isOf(this));
+        }
+        return state;
+    }
+
+    @Override
+    public BlockState getStateForNeighborUpdate(BlockState state, Direction direction, BlockState neighborState,
+                                                WorldAccess world, BlockPos pos, BlockPos neighborPos) {
+        boolean connects = neighborState.isOf(this);
+        if (direction.getAxis().isVertical()) {
+            return state.with(TALL, connects || world.getBlockState(pos.offset(direction.getOpposite())).isOf(this));
+        }
+        return state.with(CONNECTIONS.get(direction), connects);
+    }
+
+    @Override
+    public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
+        int mask = connectionMask(state);
+        int shape = mask == 0 && state.get(AXIS) == Direction.Axis.X ? ISOLATED_X : mask;
+        return (state.get(TALL) ? TALL_SHAPES : SHORT_SHAPES)[shape];
+    }
+
+    @Override
+    public boolean isSideInvisible(BlockState state, BlockState adjacent, Direction side) {
+        if (!adjacent.isOf(this) || !state.get(TALL) || !adjacent.get(TALL)) {
+            return false;
+        }
+        if (side.getAxis().isHorizontal()) {
+            return state.get(CONNECTIONS.get(side)) && adjacent.get(CONNECTIONS.get(side.getOpposite()));
+        }
+        int mask = connectionMask(state);
+        return mask == connectionMask(adjacent) && (mask != 0 || state.get(AXIS) == adjacent.get(AXIS));
+    }
+
+    @Override
+    public BlockState rotate(BlockState state, BlockRotation rotation) {
+        Direction along = state.get(AXIS) == Direction.Axis.X ? Direction.EAST : Direction.SOUTH;
+        return transformConnections(state, rotation::rotate).with(AXIS, rotation.rotate(along).getAxis());
+    }
+
+    @Override
+    public BlockState mirror(BlockState state, BlockMirror mirror) {
+        return transformConnections(state, mirror::apply);
+    }
+
+    static int connectionMask(BlockState state) {
+        return (state.get(Properties.NORTH) ? BoxEdgingFootprint.NORTH : 0)
+            | (state.get(Properties.EAST) ? BoxEdgingFootprint.EAST : 0)
+            | (state.get(Properties.SOUTH) ? BoxEdgingFootprint.SOUTH : 0)
+            | (state.get(Properties.WEST) ? BoxEdgingFootprint.WEST : 0);
+    }
+
+    private static BlockState transformConnections(BlockState state, UnaryOperator<Direction> transform) {
+        BlockState result = state;
+        for (Direction side : Direction.Type.HORIZONTAL) {
+            result = result.with(CONNECTIONS.get(transform.apply(side)), state.get(CONNECTIONS.get(side)));
+        }
+        return result;
+    }
+
+    private static VoxelShape[] buildShapes(float height) {
+        VoxelShape[] shapes = new VoxelShape[ISOLATED_X + 1];
+        float step = 1.0f / SHAPE_RESOLUTION;
+        for (int i = 0; i < shapes.length; i++) {
+            boolean xAxis = i == ISOLATED_X;
+            int mask = xAxis ? 0 : i;
+            VoxelShape shape = VoxelShapes.empty();
+            for (int z = 0; z < SHAPE_RESOLUTION; z++) {
+                int start = -1;
+                for (int x = 0; x <= SHAPE_RESOLUTION; x++) {
+                    boolean inside = BoxEdgingFootprint.contains(mask, xAxis, (x + 0.5f) * step,
+                        (z + 0.5f) * step, BoxEdgingFootprint.HALF_WIDTH);
+                    if (inside && start == -1) {
+                        start = x;
+                    } else if (!inside && start != -1) {
+                        shape = VoxelShapes.union(shape, VoxelShapes.cuboid(start * step, 0.0f, z * step,
+                            x * step, height, (z + 1) * step));
+                        start = -1;
+                    }
+                }
+            }
+            shapes[i] = shape;
+        }
+        return shapes;
+    }
+}
