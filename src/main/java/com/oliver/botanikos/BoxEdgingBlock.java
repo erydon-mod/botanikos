@@ -88,8 +88,25 @@ final class BoxEdgingBlock extends Block {
     @Override
     public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
         int mask = connectionMask(state);
-        int shape = mask == 0 && state.get(AXIS) == Direction.Axis.X ? ISOLATED_X : mask;
-        return (state.get(TALL) ? TALL_SHAPES : SHORT_SHAPES)[state.get(LAYERS) - 1][shape];
+        int profile = mask == 0 && state.get(AXIS) == Direction.Axis.X ? ISOLATED_X : mask;
+        int layers = state.get(LAYERS) - 1;
+        return state.get(TALL) ? TALL_SHAPES[layers][stepProfile(world, pos, profile)] : SHORT_SHAPES[layers][profile];
+    }
+
+    private int stepProfile(BlockView world, BlockPos pos, int profile) {
+        BlockPos belowPos = pos.down();
+        BlockState below = world.getBlockState(belowPos);
+        if (below.isOf(this)) {
+            for (Direction side : Direction.Type.HORIZONTAL) {
+                if (below.get(CONNECTIONS.get(side))) {
+                    BlockState neighbor = world.getBlockState(belowPos.offset(side));
+                    if (neighbor.isOf(this) && !neighbor.get(TALL)) {
+                        return BoxEdgingFootprint.stepProfile(profile, connectionMask(below), 1);
+                    }
+                }
+            }
+        }
+        return profile;
     }
 
     @Override

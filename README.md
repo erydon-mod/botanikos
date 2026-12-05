@@ -1,4 +1,4 @@
-# Botanikos 0.1.7
+# Botanikos 0.1.8
 
 Botanikos adds boxwood hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look in **Natural Blocks** for the garden blocks.
 
@@ -6,7 +6,7 @@ Botanikos adds boxwood hedges, clipped topiary and directional lawns to Fabric o
 
 Place **Boxwood Hedge** (`botanikos:box_edging`) along a path or around a bed. A single row is half a block wide and half a block high. Adjacent pieces join across block boundaries. Two perpendicular neighbours form a rounded bend, and three or four form a junction. The hedge uses the same 64-pixel leaf artwork as the Buxus balls on a continuous six-by-six repeat.
 
-Stack a second piece to make a two-block-high hedge. Both pieces fill their full height, rounding off where they meet lower edging. Each further piece adds one block, up to the world's build height. A piece left on its own vertically returns to half height. Players can walk through the hedge and select it by its outline.
+Stack a second piece to make a two-block-high hedge. The low edging meets the taller hedge at a single vertical step. Each further piece adds one block, up to the world's build height. A piece left on its own vertically returns to half height. Players can walk through the hedge and select it by its outline.
 
 Place the hedge directly on layered ground to seat it at that height. Pieces at the same seating height join. When the groundwork changes height, each run ends in a rounded cap.
 
@@ -30,6 +30,6 @@ The turf, raised blades and grass rim sample the active grass block colour at th
 
 Use the [Axiom mowing brush](tools/axiom/README.md) to mow existing layered grass in strips and keep each layer’s height and waterlogging. You can also convert other full blocks into Lawn and exclude ERYDON-tagged blocks. The edges update automatically when you paint or change the neighbouring terrain.
 
-Put the JAR in the profile’s `mods` folder with Fabric Loader 0.16.10 or later and Fabric API 0.92.11+1.20.1 or later for Minecraft 1.20.1. Clients running Sodium 0.5.x also need Indium for the slopes and directional fronds. For multiplayer, install Botanikos on the server and each client.
+Put the JAR in the profile’s `mods` folder with Fabric Loader 0.16.10 or later and Fabric API 0.92.11+1.20.1 or later for Minecraft 1.20.1. Clients running Sodium 0.5.x also need Indium for the lawn slopes, directional fronds and hedge joins. For multiplayer, install Botanikos on the server and each client.
 
 To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./gradlew build` on other platforms. The installable JAR is in `build/libs`.

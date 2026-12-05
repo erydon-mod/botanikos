@@ -10,17 +10,14 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static com.oliver.botanikos.BoxEdgingFootprint.*;
 
-/** Cell-local foliage geometry. Ports are open ends, except for the exposed upper half of a height change. */
+/** Cell-local foliage profiles and the exposed faces at a sharp height change. */
 final class BoxEdgingMesh {
     static final int NO_CONTACT = -1;
     static final int REPEAT = 6;
     static final int PROJECTIONS = 18;
     private static final int X_STADIUM = 16;
     private static final int CURVE_STEPS = 14;
-    private static final int END_STEPS = 10;
-    private static final int FILLET_STEPS = 4;
     private static final float EPSILON = 0.000001f;
-    private static final int[] SIDES = {NORTH, EAST, SOUTH, WEST};
     private static final Map<Integer, Geometry> GEOMETRIES = new ConcurrentHashMap<>();
 
     private enum Layer {
@@ -57,17 +54,35 @@ final class BoxEdgingMesh {
     static List<Face> build(int mask, boolean xAxis, boolean tall, int shorterNeighbors,
                             int aboveProfile, int belowProfile, int belowShorterNeighbors, int layers) {
         int key = profileKey(mask, xAxis);
-        Geometry geometry = geometry(key, tall, shorterNeighbors);
+        int visible = tall ? stepProfile(key, belowProfile, belowShorterNeighbors) : key;
+        int upper = tall && aboveProfile != NO_CONTACT ? stepProfile(aboveProfile, key, shorterNeighbors) : NO_CONTACT;
+        int lower = tall ? belowProfile : NO_CONTACT;
+        Geometry geometry = geometry(visible, tall);
         List<Face> faces = new ArrayList<>(geometry.body);
-        boolean upperJoin = tall && aboveProfile != NO_CONTACT;
-        if (upperJoin) {
+        if (upper != NO_CONTACT) {
             faces.addAll(geometry.upperWalls);
         }
-        if (tall && belowProfile != NO_CONTACT) {
+        if (lower != NO_CONTACT) {
             faces.addAll(geometry.lowerWalls);
         }
-        faces.addAll(contact(key, tall, shorterNeighbors, aboveProfile, 0, true));
-        faces.addAll(contact(key, tall, 0, belowProfile, belowShorterNeighbors, false));
+        int borrowed = visible & ~key & 15;
+        for (int side = 0; side < geometry.ports.size(); side++) {
+            int bit = 1 << side;
+            Port port = geometry.ports.get(side);
+            if ((borrowed & bit) != 0) {
+                faces.addAll(port.full);
+                faces.addAll(port.lower);
+            } else if ((shorterNeighbors & bit) != 0) {
+                faces.addAll(port.raised);
+            } else {
+                continue;
+            }
+            if (upper != NO_CONTACT) {
+                faces.addAll(port.upper);
+            }
+        }
+        faces.addAll(contact(visible, tall, upper, true));
+        faces.addAll(contact(visible, tall, lower, false));
         return seat(faces, layers, tall);
     }
 
@@ -102,32 +117,22 @@ final class BoxEdgingMesh {
     }
 
     static Geometry geometry(int key, boolean tall) {
-        return geometry(key, tall, 0);
-    }
-
-    static Geometry geometry(int key, boolean tall, int shorter) {
-        int rounded = tall ? shorter & key & 15 : 0;
-        int index = key * 32 + (tall ? 16 : 0) + rounded;
-        return GEOMETRIES.computeIfAbsent(index, id -> createGeometry(key, tall, rounded));
+        return GEOMETRIES.computeIfAbsent(key * 2 + (tall ? 1 : 0), id -> createGeometry(key, tall));
     }
 
     static List<Face> contact(int key, boolean tall, int neighbor, boolean top) {
-        return contact(key, tall, 0, neighbor, 0, top);
-    }
-
-    static List<Face> contact(int key, boolean tall, int shorter, int neighbor, int neighborShorter, boolean top) {
-        Geometry geometry = geometry(key, tall, shorter);
+        Geometry geometry = geometry(key, tall);
         if (neighbor == NO_CONTACT) {
             return top ? geometry.roof : geometry.bottom;
         }
-        if (key == neighbor && shorter == 0 && neighborShorter == 0) {
+        if (key == neighbor) {
             return List.of();
         }
         float height = tall ? 1.0f : 0.5f;
         List<Face> cap = new ArrayList<>();
         for (Layer layer : Layer.values()) {
-            List<List<Point>> owned = top ? roundedRoof(key, layer, shorter) : footprint(key, layer);
-            List<List<Point>> covered = top ? footprint(neighbor, layer) : roundedRoof(neighbor, layer, neighborShorter);
+            List<List<Point>> owned = footprint(key, layer);
+            List<List<Point>> covered = footprint(neighbor, layer);
             float y = top ? height - layer.inset : layer.inset;
             for (List<Point> patch : owned) {
                 List<List<Point>> exposed = List.of(patch);
@@ -155,162 +160,47 @@ final class BoxEdgingMesh {
         return List.copyOf(cap);
     }
 
-    private static Geometry createGeometry(int key, boolean tall, int shorter) {
+    private static Geometry createGeometry(int key, boolean tall) {
         float height = tall ? 1.0f : 0.5f;
         List<Face> body = new ArrayList<>();
         List<Face> roof = new ArrayList<>();
         List<Face> bottom = new ArrayList<>();
         List<Face> upperWalls = new ArrayList<>();
         List<Face> lowerWalls = new ArrayList<>();
-        List<List<Face>> raised = new ArrayList<>(4);
-        List<List<Face>> upperEnds = new ArrayList<>(4);
+        List<Port> ports = new ArrayList<>(4);
         for (int side = 0; side < 4; side++) {
-            raised.add(new ArrayList<>());
-            upperEnds.add(new ArrayList<>());
+            ports.add(new Port(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>()));
         }
         for (Layer layer : Layer.values()) {
-            List<List<Point>> original = footprint(key, layer);
-            List<List<Point>> patches = shorter == 0 ? original : subdividePorts(original, shorter);
-            emitCap(roof, roundedRoof(patches, layer, shorter), height - layer.inset, true, layer);
-            emitCap(bottom, original, layer.inset, false, layer);
+            List<List<Point>> patches = footprint(key, layer);
+            emitCap(roof, patches, height - layer.inset, true, layer);
+            emitCap(bottom, patches, layer.inset, false, layer);
             for (Edge edge : outline(patches)) {
-                int port = edge.port();
-                boolean roundedEnd = (shorter & port) != 0;
-                Edge crownEdge = roundEdge(edge, layer, shorter, 1);
-                if ((key & port) == 0) {
-                    if (edge.equals(crownEdge)) {
-                        emitWall(body, edge, layer.inset, height - layer.inset, layer);
-                    } else {
-                        emitWall(body, edge, layer.inset, 0.5f - layer.inset, layer);
-                        emitFillet(body, edge, layer, shorter);
-                    }
+                int side = edge.port();
+                if ((key & side) == 0) {
+                    emitWall(body, edge, layer.inset, height - layer.inset, layer);
                     if (tall && layer.inset > 0) {
-                        emitWall(upperWalls, crownEdge, height - layer.inset, height, layer);
+                        emitWall(upperWalls, edge, height - layer.inset, height, layer);
                         emitWall(lowerWalls, edge, 0, layer.inset, layer);
                     }
-                } else if (roundedEnd) {
-                    emitFillet(body, edge, layer, shorter);
-                    if (layer.inset > 0) {
-                        emitWall(upperWalls, crownEdge, height - layer.inset, height, layer);
-                    }
                 } else if (tall) {
-                    int side = Integer.numberOfTrailingZeros(port);
-                    emitWall(raised.get(side), edge, 0.5f - layer.inset,
-                        height - layer.inset, layer);
+                    Port port = ports.get(Integer.numberOfTrailingZeros(side));
+                    emitWall(port.raised, edge, 0.5f - layer.inset, height - layer.inset, layer);
+                    emitWall(port.full, edge, layer.inset, height - layer.inset, layer);
                     if (layer.inset > 0) {
-                        emitWall(upperEnds.get(side), edge, height - layer.inset, height, layer);
+                        emitWall(port.upper, edge, height - layer.inset, height, layer);
+                        emitWall(port.lower, edge, 0, layer.inset, layer);
                     }
                 }
             }
         }
         List<List<Point>> outer = footprint(key, Layer.OUTER);
-        List<Face> sideAccents = new ArrayList<>();
-        List<Accent> roofAccents = addAccents(sideAccents, outer, key, height);
-        if (shorter != 0) {
-            sideAccents.replaceAll(face -> roundAccent(face, shorter));
-            roofAccents = roofAccents.stream().map(accent -> new Accent(
-                roundPoint(accent.root, Layer.OUTER, shorter, 1),
-                accent.faces.stream().map(face -> roundAccent(face, shorter)).toList())).toList();
-        }
-        body.addAll(sideAccents);
+        List<Accent> roofAccents = addAccents(body, outer, key, height);
         for (Accent accent : roofAccents) {
             roof.addAll(accent.faces);
         }
         return new Geometry(List.copyOf(body), List.copyOf(roof), List.copyOf(bottom), List.copyOf(upperWalls),
-            List.copyOf(lowerWalls), raised.stream().map(List::copyOf).toList(),
-            upperEnds.stream().map(List::copyOf).toList(), roofAccents);
-    }
-
-    private static List<List<Point>> roundedRoof(int key, Layer layer, int shorter) {
-        List<List<Point>> original = footprint(key, layer);
-        return shorter == 0 ? original : roundedRoof(subdividePorts(original, shorter), layer, shorter);
-    }
-
-    private static List<List<Point>> roundedRoof(List<List<Point>> patches, Layer layer, int shorter) {
-        if (shorter == 0) {
-            return patches;
-        }
-        return patches.stream().map(patch -> patch.stream()
-            .map(p -> roundPoint(p, layer, shorter, 1)).toList()).filter(patch -> area(patch) > EPSILON).toList();
-    }
-
-    private static List<List<Point>> subdividePorts(List<List<Point>> patches, int shorter) {
-        List<List<Point>> result = new ArrayList<>();
-        for (List<Point> patch : patches) {
-            List<Point> perimeter = new ArrayList<>();
-            float x = 0;
-            float z = 0;
-            for (int i = 0; i < patch.size(); i++) {
-                Point a = patch.get(i);
-                Point b = patch.get((i + 1) % patch.size());
-                x += a.x;
-                z += a.z;
-                perimeter.add(a);
-                if ((new Edge(a, b).port() & shorter) != 0) {
-                    for (int j = 1; j < END_STEPS; j++) {
-                        perimeter.add(a.mix(b, (float) j / END_STEPS));
-                    }
-                }
-            }
-            if (perimeter.size() == patch.size()) {
-                result.add(patch);
-                continue;
-            }
-            Point center = new Point(x / patch.size(), z / patch.size());
-            for (int i = 0; i < perimeter.size(); i++) {
-                result.add(List.of(center, perimeter.get(i), perimeter.get((i + 1) % perimeter.size())));
-            }
-        }
-        return result;
-    }
-
-    private static void emitFillet(List<Face> faces, Edge edge, Layer layer, int shorter) {
-        Edge lower = edge;
-        float start = 0.5f - layer.inset;
-        for (int step = 1; step <= FILLET_STEPS; step++) {
-            float fraction = (float) step / FILLET_STEPS;
-            Edge upper = roundEdge(edge, layer, shorter, fraction);
-            emitWall(faces, lower, upper, edge, start + (step - 1) * (0.5f / FILLET_STEPS), start + fraction * 0.5f, layer);
-            lower = upper;
-        }
-    }
-
-    private static Edge roundEdge(Edge edge, Layer layer, int shorter, float height) {
-        return shorter == 0 ? edge : new Edge(roundPoint(edge.a, layer, shorter, height),
-            roundPoint(edge.b, layer, shorter, height));
-    }
-
-    private static Point roundPoint(Point p, Layer layer, int shorter, float height) {
-        float easing = height * height * (3 - 2 * height);
-        float crossX = retreat(p.x, layer);
-        float crossZ = retreat(p.z, layer);
-        float dz = ((shorter & NORTH) != 0 ? nearEnd(p.z) * crossX : 0)
-            - ((shorter & SOUTH) != 0 ? nearEnd(1 - p.z) * crossX : 0);
-        float dx = ((shorter & WEST) != 0 ? nearEnd(p.x) * crossZ : 0)
-            - ((shorter & EAST) != 0 ? nearEnd(1 - p.x) * crossZ : 0);
-        return new Point(p.x + easing * dx, p.z + easing * dz);
-    }
-
-    private static float nearEnd(float distance) {
-        return Math.max(0, 1 - distance * 4);
-    }
-
-    private static float retreat(float across, Layer layer) {
-        float width = HALF_WIDTH - layer.inset;
-        float offset = across - 0.5f;
-        return Math.min(0.242f, HALF_WIDTH - (float) Math.sqrt(Math.max(0, width * width - offset * offset)));
-    }
-
-    private static Face roundAccent(Face face, int shorter) {
-        return new Face(roundAccent(face.a, shorter), roundAccent(face.b, shorter), roundAccent(face.c, shorter),
-            roundAccent(face.d, shorter), face.sprig, face.doubleSided, face.projection);
-    }
-
-    private static TopiaryMesh.Vertex roundAccent(TopiaryMesh.Vertex vertex, int shorter) {
-        TopiaryMesh.Vec p = vertex.position();
-        Point rounded = roundPoint(new Point(p.x(), p.z()), Layer.OUTER, shorter,
-            Math.max(0, Math.min(1, 2 * p.y() - 1)));
-        return new TopiaryMesh.Vertex(rounded.at(p.y()), vertex.u(), vertex.v(), vertex.tone());
+            List.copyOf(lowerWalls), ports.stream().map(Port::freeze).toList(), roofAccents);
     }
 
     static List<Face> seat(List<Face> faces, int layers, boolean tall) {
@@ -650,18 +540,15 @@ final class BoxEdgingMesh {
     }
 
     private static void emitWall(List<Face> faces, Edge edge, float y0, float y1, Layer layer) {
-        emitWall(faces, edge, edge, edge, y0, y1, layer);
-    }
-
-    private static void emitWall(List<Face> faces, Edge lower, Edge upper, Edge reference,
-                                 float y0, float y1, Layer layer) {
-        TopiaryMesh.Vec normal = reference.outward();
+        TopiaryMesh.Vec normal = edge.outward();
         boolean alongX = Math.abs(normal.z()) >= Math.abs(normal.x());
+        float u0 = alongX ? edge.a.x : edge.a.z;
+        float u1 = alongX ? edge.b.x : edge.b.z;
         float tone = (0.80f - 0.035f * normal.x() - 0.024f * normal.z()) * layer.light;
-        faces.add(new Face(texture(lower.a.at(y0), alongX ? lower.a.x : lower.a.z, 1 - y0, tone, layer),
-            texture(upper.a.at(y1), alongX ? upper.a.x : upper.a.z, 1 - y1, tone, layer),
-            texture(upper.b.at(y1), alongX ? upper.b.x : upper.b.z, 1 - y1, tone, layer),
-            texture(lower.b.at(y0), alongX ? lower.b.x : lower.b.z, 1 - y0, tone, layer), false, layer == Layer.INNER,
+        faces.add(new Face(texture(edge.a.at(y0), u0, 1 - y0, tone, layer),
+            texture(edge.a.at(y1), u0, 1 - y1, tone, layer),
+            texture(edge.b.at(y1), u1, 1 - y1, tone, layer),
+            texture(edge.b.at(y0), u1, 1 - y0, tone, layer), false, layer == Layer.INNER,
             (alongX ? 3 : 6) + layer.ordinal()));
     }
 
@@ -706,7 +593,13 @@ final class BoxEdgingMesh {
     }
 
     record Geometry(List<Face> body, List<Face> roof, List<Face> bottom, List<Face> upperWalls, List<Face> lowerWalls,
-                    List<List<Face>> raisedEnds, List<List<Face>> upperEnds, List<Accent> roofAccents) {
+                    List<Port> ports, List<Accent> roofAccents) {
+    }
+
+    record Port(List<Face> raised, List<Face> full, List<Face> upper, List<Face> lower) {
+        Port freeze() {
+            return new Port(List.copyOf(raised), List.copyOf(full), List.copyOf(upper), List.copyOf(lower));
+        }
     }
 
     private record Point(float x, float z) {

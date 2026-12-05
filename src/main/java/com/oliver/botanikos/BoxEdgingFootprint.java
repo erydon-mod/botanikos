@@ -10,6 +10,10 @@ final class BoxEdgingFootprint {
     private BoxEdgingFootprint() {
     }
 
+    static int stepProfile(int profile, int below, int belowShorter) {
+        return below >= 0 && belowShorter != 0 ? (profile | below) & 15 : profile;
+    }
+
     static boolean contains(int mask, boolean xAxis, float x, float z, float halfWidth) {
         if (x < 0.0f || x > 1.0f || z < 0.0f || z > 1.0f) {
             return false;
