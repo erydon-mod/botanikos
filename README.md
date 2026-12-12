@@ -1,4 +1,4 @@
-# Botanikos 0.1.11
+# Botanikos 0.1.12
 
 Botanikos adds boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look in **Natural Blocks** for the garden blocks.
 

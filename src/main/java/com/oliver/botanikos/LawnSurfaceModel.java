@@ -171,12 +171,19 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
                 buriedFronds = fullCover;
             }
         }
+        // Bevels and partial layers have no UP cull face. Give their dry blades the same
+        // minimum light from above the turf as flat full lawn, even if the soil cell is dark.
+        boolean sampleRoofLight = restoreRoof
+            || ((!fullHeight || mask != 0) && state.getFluidState().isEmpty());
+        int roofLight = sampleRoofLight ? WorldRenderer.getLightmapCoordinates(world, pos.up()) : 0;
         RenderContext.QuadTransform tileTransform = tileTransforms[worldTile];
         boolean hideBakedFronds = buriedFronds && frondMeshes == null;
+        boolean lightBakedFronds = sampleRoofLight && frondMeshes == null;
         boolean vanillaBody = fullHeight && slopeMaterial != null && wrapped.isVanillaAdapter() && !context.hasTransform();
         // A plain baked model skips shared faces before lookup; wrapped models still run their own FRAPI transforms.
         int transformFaces = vanillaBody ? 0 : hiddenFaces;
-        RenderContext.QuadTransform bodyTransform = mask == 0 && transformFaces == 0 && !hideBakedFronds ? tileTransform : quad -> {
+        boolean flatBody = mask == 0 && transformFaces == 0 && !hideBakedFronds && !lightBakedFronds;
+        RenderContext.QuadTransform bodyTransform = flatBody ? tileTransform : quad -> {
             Direction side = quad.cullFace();
             if (side != null && (transformFaces & faceBit(side)) != 0) {
                 return false;
@@ -192,6 +199,11 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
                         quad.pos(vertex, vx, quad.y(vertex) - LawnSlope.drop(mask, vx, vz) * dropScale, vz);
                     }
                     quad.cullFace(null);
+                }
+                if (lightBakedFronds) {
+                    for (int vertex = 0; vertex < 4; vertex++) {
+                        quad.lightmap(vertex, roofLight);
+                    }
                 }
             } else {
                 if ((mask != 0 && quad.colorIndex() == 1 && quad.lightFace() == Direction.UP)
@@ -211,7 +223,6 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
                 context.popTransform();
             }
         }
-        int roofLight = restoreRoof ? WorldRenderer.getLightmapCoordinates(world, state, pos.up()) : 0;
         if (mask != 0) {
             emitGrade(world, state, pos, randomSupplier, context, mask, tileUvs[worldTile]);
         } else if (slopeMaterial != null) {
@@ -224,7 +235,7 @@ final class LawnSurfaceModel extends ForwardingBakedModel {
         }
         if (frondMeshes != null && !buriedFronds) {
             RenderContext.QuadTransform frondPlacement = placeFronds[mask];
-            context.pushTransform(restoreRoof ? quad -> {
+            context.pushTransform(sampleRoofLight ? quad -> {
                 if (!frondPlacement.transform(quad)) {
                     return false;
                 }
