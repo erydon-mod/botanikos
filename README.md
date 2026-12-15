@@ -1,4 +1,4 @@
-# Botanikos 0.1.12
+# Botanikos 0.1.13
 
 Botanikos adds boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look in **Natural Blocks** for the garden blocks.
 
@@ -30,7 +30,9 @@ The IDs are `botanikos:topiary_ball_buxus` and `botanikos:topiary_ball_yew`. Exi
 
 Place adjacent rows in opposite directions to make alternating mowing strips. The block uses the same biome tint in every direction, so the visual contrast depends on the blade geometry and lighting. **Lawn Layer** starts at one eighth of a block. Place more layers on top to increase the height up to a full block while keeping the original direction. Layers can also be waterlogged. AmbientSounds can count both blocks as grass for its local ambience.
 
-Where the neighbouring terrain is lower or the edge opens onto air, the top eighth of the lawn slopes down over the outer five sixteenths of a block (about 22° along a straight edge). On larger drops the wall continues vertically beneath the bevel. The turf cuts diagonally across outside corners and dips at inside corners when only the diagonal neighbour is lower. The blades follow both shapes. Ordinary full blocks give the same support as eight layers, including when a lawn meets stone or glass. Walking, placing and stacking still use the original layer heights.
+The upper lawn slopes down by one eighth over the outer five sixteenths of a block (about 22°). When two lawns differ by at least two eighths, the lower lawn slopes up to meet it. A two-layer step becomes one continuous slope. Larger drops keep a short vertical face between the two bevels.
+
+The blades follow both slopes and wrap around corners. This also works where a Lawn Layer sits on top of a full block. Ordinary full blocks such as stone and glass support the lawn without making it climb a wall. Walking, placing and stacking still use the original layer heights.
 
 The turf, raised blades and grass rim sample the active grass block colour at their position. They follow the biome grass colormap, resource-pack overrides to the grass colour provider and the client’s biome blending setting. The soil keeps its own colour.
 
@@ -41,3 +43,5 @@ Put the JAR in the profile’s `mods` folder with Fabric Loader 0.16.10 or later
 With Iris and a compatible Complementary shader, hedge leaves, topiary crowns and raised lawn blades use the shader's leaf lighting. Light can soften the edges while the cutout textures keep their original coverage.
 
 To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./gradlew build` on other platforms. The installable JAR is in `build/libs`.
+
+The build checks lawn height pairs, corners and stacked joins. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison with 0.1.12.

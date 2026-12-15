@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder;
 import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
 import net.fabricmc.fabric.api.util.TriState;
 import net.minecraft.client.texture.Sprite;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 
 final class LawnFronds {
@@ -28,8 +29,10 @@ final class LawnFronds {
     private LawnFronds() {
     }
 
-    static Mesh[] bake(Renderer renderer, Sprite sprite) {
-        Root[][] roots = scatterRoots();
+    private static final Root[][] ROOTS = scatterRoots();
+
+    static Mesh[] bake(Renderer renderer, Sprite sprite, Direction facing) {
+        Root[][] roots = ROOTS;
         Mesh[] tiles = new Mesh[roots.length];
         RenderMaterial material = renderer.materialFinder()
             .blendMode(BlendMode.CUTOUT)
@@ -38,7 +41,7 @@ final class LawnFronds {
         for (int tile = 0; tile < tiles.length; tile++) {
             MeshBuilder mesh = renderer.meshBuilder();
             Random random = new Random(0xB074A1C05L + tile * 0x9E3779B9L);
-            bakeTile(mesh.getEmitter(), sprite, material, tile, random, roots[tile]);
+            bakeTile(mesh.getEmitter(), sprite, material, tile, random, roots[tile], facing);
             tiles[tile] = mesh.build();
         }
         return tiles;
@@ -100,7 +103,7 @@ final class LawnFronds {
     }
 
     private static void bakeTile(QuadEmitter emitter, Sprite sprite, RenderMaterial material, int tile, Random random,
-                                 Root[] roots) {
+                                 Root[] roots, Direction facing) {
         int[] slots = new int[SLOT_COUNT];
         for (int slot = 0; slot < slots.length; slot++) {
             int swap = random.nextInt(slot + 1);
@@ -118,16 +121,16 @@ final class LawnFronds {
             float lean = height * LEAN_PER_HEIGHT[(firstPitch + root) % LEAN_PER_HEIGHT.length];
             int slot = root < SLOT_COUNT ? slots[root] : random.nextInt(SLOT_COUNT);
             Root position = roots[root];
-            emitCard(emitter, sprite, material, tile, slot, position.x, position.z, dx, dz, halfWidth, height, lean);
+            emitCard(emitter, sprite, material, facing, tile, slot, position.x, position.z, dx, dz, halfWidth, height, lean);
             if (random.nextFloat() < 0.27f) {
                 int crossedSlot = (slot + 5) % SLOT_COUNT;
-                emitCard(emitter, sprite, material, tile, crossedSlot, position.x, position.z, -dz, dx,
+                emitCard(emitter, sprite, material, facing, tile, crossedSlot, position.x, position.z, -dz, dx,
                     halfWidth * 0.78f, height * 0.9f, lean * 0.9f);
             }
         }
     }
 
-    private static void emitCard(QuadEmitter emitter, Sprite sprite, RenderMaterial material, int tile, int slot,
+    private static void emitCard(QuadEmitter emitter, Sprite sprite, RenderMaterial material, Direction facing, int tile, int slot,
                                  float x, float z, float dx, float dz, float halfWidth, float height, float lean) {
         // The root owns the whole blade, including the portion leaning over a tile edge.
         float sideX = dx * halfWidth;
@@ -153,17 +156,50 @@ final class LawnFronds {
         nx *= normalScale;
         ny *= normalScale;
         nz *= normalScale;
-        emitter.pos(0, x0, 0.0f, z0).uv(0, u0, v1)
-            .pos(1, x1, 0.0f, z1).uv(1, u1, v1)
-            .pos(2, x1, height, z1 - lean).uv(2, u1, v0)
-            .pos(3, x0, height, z0 - lean).uv(3, u0, v0)
+        // Bake each orientation once at full height. Flat full lawns can submit
+        // the mesh as-is, and a grade only needs a vertical translation.
+        float tipX0 = turnX(facing, x0, z0 - lean, 1);
+        float tipX1 = turnX(facing, x1, z1 - lean, 1);
+        float tipZ0 = turnZ(facing, x0, z0 - lean, 1);
+        float tipZ1 = turnZ(facing, x1, z1 - lean, 1);
+        float rootX0 = turnX(facing, x0, z0, 1);
+        float rootX1 = turnX(facing, x1, z1, 1);
+        float rootZ0 = turnZ(facing, x0, z0, 1);
+        float rootZ1 = turnZ(facing, x1, z1, 1);
+        float turnedX = turnX(facing, nx, nz, 0);
+        nz = turnZ(facing, nx, nz, 0);
+        nx = turnedX;
+        emitter.pos(0, rootX0, 1, rootZ0).uv(0, u0, v1)
+            .pos(1, rootX1, 1, rootZ1).uv(1, u1, v1)
+            .pos(2, tipX1, 1 + height, tipZ1).uv(2, u1, v0)
+            .pos(3, tipX0, 1 + height, tipZ0).uv(3, u0, v0)
             .normal(0, nx, ny, nz).normal(1, nx, ny, nz).normal(2, nx, ny, nz).normal(3, nx, ny, nz)
-            .material(material).colorIndex(2).color(-1, -1, -1, -1).emit();
-        emitter.pos(0, x1, 0.0f, z1).uv(0, u1, v1)
-            .pos(1, x0, 0.0f, z0).uv(1, u0, v1)
-            .pos(2, x0, height, z0 - lean).uv(2, u0, v0)
-            .pos(3, x1, height, z1 - lean).uv(3, u1, v0)
+            .cullFace(Direction.UP).material(material).colorIndex(2).color(-1, -1, -1, -1).emit();
+        emitter.pos(0, rootX1, 1, rootZ1).uv(0, u1, v1)
+            .pos(1, rootX0, 1, rootZ0).uv(1, u0, v1)
+            .pos(2, tipX0, 1 + height, tipZ0).uv(2, u0, v0)
+            .pos(3, tipX1, 1 + height, tipZ1).uv(3, u1, v0)
             .normal(0, -nx, -ny, -nz).normal(1, -nx, -ny, -nz).normal(2, -nx, -ny, -nz).normal(3, -nx, -ny, -nz)
-            .material(material).colorIndex(2).color(-1, -1, -1, -1).emit();
+            .cullFace(Direction.UP).material(material).colorIndex(2).color(-1, -1, -1, -1).emit();
+    }
+
+    private static float turnX(Direction facing, float x, float z, float span) {
+        return switch (facing) {
+            case NORTH -> x;
+            case EAST -> span - z;
+            case SOUTH -> span - x;
+            case WEST -> z;
+            default -> throw new IllegalArgumentException("Expected a horizontal facing");
+        };
+    }
+
+    private static float turnZ(Direction facing, float x, float z, float span) {
+        return switch (facing) {
+            case NORTH -> z;
+            case EAST -> x;
+            case SOUTH -> span - z;
+            case WEST -> span - x;
+            default -> throw new IllegalArgumentException("Expected a horizontal facing");
+        };
     }
 }

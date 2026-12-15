@@ -25,114 +25,161 @@ final class LawnSlope {
     static final float STEP_HEIGHT = 1.0f / 8.0f;
 
     private static final int FULL_HEIGHT = 8;
-    private static final int ALL_SIDES = NORTH | EAST | SOUTH | WEST;
-    private static final int ALL_CORNERS = NW | NE | SE | SW;
+    // One byte per column. Height includes a lawn cap above a full support.
+    private static final int HEIGHT = 31;
+    private static final int TOP_SLAB = 17; // taller than any two stacked cells
+    private static final int LAWN_TOP = 32;
+    private static final int LAWN_BASE = 64;
+    private static final int COVERED = 128;
     private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
-    private static final int[] CORNER_SIDES = {NORTH | WEST, NORTH | EAST, SOUTH | EAST, SOUTH | WEST};
-    private static final int[] CORNER_X = {-1, 1, 1, -1};
-    private static final int[] CORNER_Z = {-1, -1, 1, 1};
 
     private LawnSlope() {
     }
 
-    static int mask(BlockView view, BlockPos pos, int layers) {
-        return mask(view, pos, layers, ALL_SIDES | ALL_CORNERS);
-    }
+    // The low byte marks lowered edges and tips. The high byte marks raised ones.
+    // These bits live only during chunk meshing, never in a block state or a save.
+    record Survey(int mask, int hiddenWalls, long columns) {
+        static final Survey FLAT = new Survey(0, 0, 0);
+        // Flat interiors never need seam samples or wedge restoration.
+        static final Survey INTERIOR = new Survey(0, NORTH | EAST | SOUTH | WEST, 0);
 
-    static int seamMask(BlockView view, BlockPos pos, int layers, Direction side) {
-        int relevant = switch (side) {
-            case NORTH -> NORTH | WEST | EAST | NW | NE;
-            case EAST -> EAST | NORTH | SOUTH | NE | SE;
-            case SOUTH -> SOUTH | EAST | WEST | SE | SW;
-            case WEST -> WEST | SOUTH | NORTH | SW | NW;
-            default -> 0;
-        };
-        return mask(view, pos, layers, relevant);
-    }
-
-    static int mask(BlockView view, BlockPos pos, int layers, int relevantBits) {
-        if (relevantBits == 0) {
-            return 0;
+        boolean covered(int side) {
+            return (column(columns, side) & COVERED) != 0;
         }
 
-        BlockPos.Mutable samplePos = new BlockPos.Mutable();
-        if (layers == FULL_HEIGHT) {
-            samplePos.set(pos, Direction.UP);
-            if (coversSurface(view, samplePos, view.getBlockState(samplePos))) {
+        // The three points on the other side of a seam involve exactly the same
+        // four columns at each end. No second world scan or neighbour model bake.
+        int lowerSeam(int side, int layers, int lower) {
+            int opposite = (side + 2) & 3;
+            int next = (side + 1) & 3;
+            int previous = (side + 3) & 3;
+            int here = layers | LAWN_TOP;
+            return edge(lower, here, NORTH << opposite)
+                | corner(lower, here, column(columns, previous), column(columns, side + 4), NW << previous)
+                | corner(lower, here, column(columns, next), column(columns, next + 4), NW << opposite);
+        }
+    }
+
+    static Survey survey(BlockView view, BlockPos pos, int layers, BlockState above) {
+        BlockPos.Mutable cursor = new BlockPos.Mutable();
+        boolean covered = above != null && coversSurface(view, cursor.set(pos, Direction.UP), above);
+        int hidden = 0;
+        long columns = 0;
+        int mask = 0;
+        for (int i = 0; i < 4; i++) {
+            int side = sample(view, cursor.set(pos, SIDES[i]), layers, !covered);
+            if ((side & LAWN_BASE) != 0 && (side & HEIGHT) >= layers) {
+                hidden |= NORTH << i;
+            }
+            columns |= (long) side << (8 * i);
+            if (!covered) {
+                mask |= edge(layers, side, NORTH << i);
+            }
+        }
+        if (!covered) {
+            for (int i = 0; i < 4; i++) {
+                int x = i == 0 || i == 3 ? -1 : 1;
+                int z = i < 2 ? -1 : 1;
+                cursor.set(pos.getX() + x, pos.getY(), pos.getZ() + z);
+                int diagonal = sample(view, cursor, layers, true);
+                columns |= (long) diagonal << (8 * (i + 4));
+                mask |= corner(layers, column(columns, (i + 3) & 3), column(columns, i), diagonal, NW << i);
+            }
+        }
+        return mask == 0 && hidden == Survey.INTERIOR.hiddenWalls() ? Survey.INTERIOR : new Survey(mask, hidden, columns);
+    }
+
+    private static int column(long columns, int index) {
+        return (int) (columns >>> (index * 8)) & 255;
+    }
+
+    private static int sample(BlockView view, BlockPos.Mutable cursor, int layers, boolean exposed) {
+        BlockState state = view.getBlockState(cursor);
+        boolean lawn = state.getBlock() instanceof MowedLawnBlock;
+        int height = surfaceLayers(view, cursor, state);
+        if (height == 0 && state.contains(Properties.SLAB_TYPE) && state.get(Properties.SLAB_TYPE) == SlabType.TOP) {
+            return TOP_SLAB;
+        }
+        int flags = lawn ? LAWN_BASE | LAWN_TOP : 0;
+        // A lawn cap may start above a full block. A solid wall or a plant's
+        // planting offset alone should never make the lower turf rise.
+        if (exposed && height == FULL_HEIGHT && (layers >= FULL_HEIGHT - 1 || !lawn)) {
+            cursor.move(Direction.UP);
+            BlockState cap = view.getBlockState(cursor);
+            if (cap.getBlock() instanceof MowedLawnBlock) {
+                return flags | LAWN_TOP | COVERED | (height + surfaceLayers(view, cursor, cap));
+            }
+            if (lawn && layers == FULL_HEIGHT && coversSurface(view, cursor, cap)) {
+                flags |= COVERED;
+            }
+        }
+        return height | flags;
+    }
+
+    private static int edge(int layers, int adjacent, int bit) {
+        if (supportHeight(adjacent, layers) < layers) {
+            return bit;
+        }
+        return lawnHeight(adjacent) >= layers + 2 ? bit << 8 : 0;
+    }
+
+    private static int corner(int layers, int a, int b, int c, int bit) {
+        int low = Math.min(supportHeight(a, layers), Math.min(supportHeight(b, layers), supportHeight(c, layers)));
+        int high = Math.max(lawnHeight(a), Math.max(lawnHeight(b), lawnHeight(c)));
+        if (low < layers) {
+            // At a mixed 3/4/5 corner the middle tile stays at 4, meeting both ramps.
+            if (low > 0 && low == layers - 1 && high > layers
+                && (lawnHeight(a) == low || lawnHeight(b) == low || lawnHeight(c) == low)) {
                 return 0;
             }
+            return bit;
         }
-
-        int requiredSides = relevantBits & ALL_SIDES;
-        for (int corner = 0; corner < CORNER_SIDES.length; corner++) {
-            if ((relevantBits & (NW << corner)) != 0) {
-                requiredSides |= CORNER_SIDES[corner];
-            }
-        }
-
-        int unsupportedSides = 0;
-        for (int side = 0; side < SIDES.length; side++) {
-            int bit = NORTH << side;
-            if ((requiredSides & bit) != 0 && !holdsAtHeight(view, samplePos.set(pos, SIDES[side]), layers)) {
-                unsupportedSides |= bit;
-            }
-        }
-
-        int result = unsupportedSides & relevantBits;
-        for (int corner = 0; corner < CORNER_SIDES.length; corner++) {
-            int bit = NW << corner;
-            if ((relevantBits & bit) == 0 || (unsupportedSides & CORNER_SIDES[corner]) != 0) {
-                continue;
-            }
-            samplePos.set(pos.getX() + CORNER_X[corner], pos.getY(), pos.getZ() + CORNER_Z[corner]);
-            if (!holdsAtHeight(view, samplePos, layers)) {
-                result |= bit;
-            }
-        }
-        return result;
+        return high >= layers + 2 ? bit << 8 : 0;
     }
 
-    static float drop(int mask, float x, float z) {
-        float distance = INSET;
-        if ((mask & NORTH) != 0) {
-            distance = Math.min(distance, z);
+    private static int supportHeight(int column, int layers) {
+        // A top slab can support this edge and leave the lower neighbour exposed.
+        if (column == TOP_SLAB) {
+            return layers > FULL_HEIGHT / 2 ? FULL_HEIGHT : 0;
         }
-        if ((mask & EAST) != 0) {
-            distance = Math.min(distance, 1.0f - x);
-        }
-        if ((mask & SOUTH) != 0) {
-            distance = Math.min(distance, 1.0f - z);
-        }
-        if ((mask & WEST) != 0) {
-            distance = Math.min(distance, x);
-        }
-        float fraction = 1.0f - Math.max(0.0f, distance) / INSET;
-        if (x < INSET) {
-            if (z < INSET) {
-                fraction = Math.max(fraction, cornerFraction(mask, NORTH | WEST, NW, x, z));
-            } else if (z > 1.0f - INSET) {
-                fraction = Math.max(fraction, cornerFraction(mask, SOUTH | WEST, SW, x, 1.0f - z));
-            }
-        } else if (x > 1.0f - INSET) {
-            if (z < INSET) {
-                fraction = Math.max(fraction, cornerFraction(mask, NORTH | EAST, NE, 1.0f - x, z));
-            } else if (z > 1.0f - INSET) {
-                fraction = Math.max(fraction, cornerFraction(mask, SOUTH | EAST, SE, 1.0f - x, 1.0f - z));
-            }
-        }
-        return STEP_HEIGHT * Math.min(1.0f, fraction);
+        return column & HEIGHT;
     }
 
-    private static float cornerFraction(int mask, int edges, int corner, float dx, float dz) {
-        float distanceFromTip = (Math.max(0.0f, dx) + Math.max(0.0f, dz)) / INSET;
-        if ((mask & edges) == edges) {
-            return 2.0f - distanceFromTip;
+    private static int lawnHeight(int column) {
+        return (column & LAWN_TOP) == 0 ? 0 : column & HEIGHT;
+    }
+
+    static float offset(int mask, int bit, float downScale) {
+        return (mask & bit) != 0 ? -STEP_HEIGHT * downScale : (mask & (bit << 8)) != 0 ? STEP_HEIGHT : 0;
+    }
+
+    // Interpolate the very same planes as the roof triangles. Beyond the block
+    // boundary a blade keeps the height of its owner's edge.
+    static float offsetAt(int mask, float x, float z, float downScale) {
+        float dx = Math.min(x, 1.0f - x);
+        float dz = Math.min(z, 1.0f - z);
+        int xSide = x < 0.5f ? WEST : EAST;
+        int zSide = z < 0.5f ? NORTH : SOUTH;
+        float fx = 1 - Math.max(0, dx) / INSET;
+        float fz = 1 - Math.max(0, dz) / INSET;
+        if (dx >= INSET) {
+            return dz >= INSET ? 0 : fz * offset(mask, zSide, downScale);
         }
-        return (mask & corner) != 0 ? 1.0f - distanceFromTip : 0.0f;
+        float sx = offset(mask, xSide, downScale);
+        if (dz >= INSET) {
+            return fx * sx;
+        }
+        float sz = offset(mask, zSide, downScale);
+        int corner = xSide == WEST ? (zSide == NORTH ? NW : SW) : (zSide == NORTH ? NE : SE);
+        float tip = offset(mask, corner, downScale);
+        return fx * sx + fz * sz + Math.max(0, fx + fz - 1) * (tip - sx - sz);
     }
 
     // Side clipping only accounts for terrain that fills a column continuously from the bottom.
     static int surfaceLayers(BlockView view, BlockPos pos, BlockState state) {
+        if (state.isOf(Botanikos.MOWED_LAWN)) {
+            return FULL_HEIGHT;
+        }
         if (state.isAir()) {
             return 0;
         }
@@ -147,12 +194,6 @@ final class LawnSlope {
             };
         }
         return state.isIn(Tags.FULL_GROUND) || state.isFullCube(view, pos) ? FULL_HEIGHT : 0;
-    }
-
-    private static boolean holdsAtHeight(BlockView view, BlockPos pos, int layers) {
-        BlockState state = view.getBlockState(pos);
-        return surfaceLayers(view, pos, state) >= layers
-            || (layers > FULL_HEIGHT / 2 && state.contains(Properties.SLAB_TYPE) && state.get(Properties.SLAB_TYPE) == SlabType.TOP);
     }
 
     private static boolean coversSurface(BlockView view, BlockPos pos, BlockState state) {

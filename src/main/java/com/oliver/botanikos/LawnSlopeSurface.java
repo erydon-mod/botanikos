@@ -2,6 +2,7 @@ package com.oliver.botanikos;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import net.fabricmc.fabric.api.renderer.v1.material.RenderMaterial;
 import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
 import net.minecraft.client.render.model.BakedQuad;
@@ -9,7 +10,6 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 
 final class LawnSlopeSurface {
-    static final int MASK_COUNT = 256;
     static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
     // Leave a real 1/256-block turf skin above the underside throughout a one-layer grade.
     private static final float THIN_LAYER_DROP_SCALE = (LawnSlope.STEP_HEIGHT - 1.0f / 256.0f) / LawnSlope.STEP_HEIGHT;
@@ -18,7 +18,10 @@ final class LawnSlopeSurface {
     private static final int[] CORNER_BITS = {LawnSlope.NW, LawnSlope.SW, LawnSlope.SE, LawnSlope.NE};
     private static final int[] CORNER_EDGES = {LawnSlope.NORTH | LawnSlope.WEST, LawnSlope.SOUTH | LawnSlope.WEST,
         LawnSlope.SOUTH | LawnSlope.EAST, LawnSlope.NORTH | LawnSlope.EAST};
-    private static final List<List<TurfPatch>> TURF = buildTurf();
+    // Three positions per side/tip, shared by every height, facing, tile and render thread.
+    // Only encountered profiles allocate patches. No world or atlas references are retained.
+    private static final int[] TRITS = tritIndices();
+    private static final AtomicReferenceArray<TurfPatch[]> TURF = new AtomicReferenceArray<>(6561);
 
     private LawnSlopeSurface() {
     }
@@ -33,10 +36,6 @@ final class LawnSlopeSurface {
         };
     }
 
-    static boolean hasGeometry(int mask) {
-        return !TURF.get(mask).isEmpty();
-    }
-
     static float dropScale(float height) {
         return height == LawnSlope.STEP_HEIGHT ? THIN_LAYER_DROP_SCALE : 1.0f;
     }
@@ -49,20 +48,19 @@ final class LawnSlopeSurface {
             case WEST -> LawnSlope.SW | LawnSlope.NW;
             default -> 0;
         };
-        int affectingEdges = 15 & ~sideBit(side.getOpposite());
-        return (mask & (affectingEdges | touchingCorners)) != 0;
+        return ((mask | (mask >>> 8)) & (sideBit(side) | touchingCorners)) != 0;
     }
 
     static void emitTop(QuadEmitter emitter, BakedQuad source, RenderMaterial material,
                         int mask, float height, TopUv uv) {
         float scale = dropScale(height);
-        for (TurfPatch patch : TURF.get(mask)) {
+        for (TurfPatch patch : patches(mask)) {
             Normal normal = scale == 1.0f ? patch.normal() : patch.thinLayerNormal();
             emitter.fromVanilla(source, material, null);
             emitter.nominalFace(Direction.UP);
             for (int vertex = 0; vertex < 4; vertex++) {
-                Point point = patch.points().get(vertex);
-                emitter.pos(vertex, point.x(), height - point.drop() * scale, point.z());
+                Point point = patch.points()[vertex];
+                emitter.pos(vertex, point.x(), height + point.offset(scale), point.z());
                 emitter.uv(vertex, uv.u(point.x(), point.z()), uv.v(point.x(), point.z()));
                 emitter.normal(vertex, normal.x(), normal.y(), normal.z());
             }
@@ -94,13 +92,15 @@ final class LawnSlopeSurface {
             }
         }
 
-        for (int segment = 0; segment < EDGE_BREAKS.length - 1; segment++) {
+        // A straight exposed rim needs just one quad, regardless of drop height.
+        int stride = levelEdge(mask, side) && levelEdge(neighborMask, side.getOpposite()) ? 3 : 1;
+        for (int segment = 0; segment < EDGE_BREAKS.length - 1; segment += stride) {
             float start = EDGE_BREAKS[segment];
-            float end = EDGE_BREAKS[segment + 1];
-            float upperStart = height - edgeDrop(mask, side, start) * scale;
-            float upperEnd = height - edgeDrop(mask, side, end) * scale;
-            float lowerStart = Math.max(0.0f, neighborHeight - edgeDrop(neighborMask, side.getOpposite(), start) * neighborScale);
-            float lowerEnd = Math.max(0.0f, neighborHeight - edgeDrop(neighborMask, side.getOpposite(), end) * neighborScale);
+            float end = EDGE_BREAKS[segment + stride];
+            float upperStart = height + edgeOffset(mask, side, start, scale);
+            float upperEnd = height + edgeOffset(mask, side, end, scale);
+            float lowerStart = Math.max(0.0f, neighborHeight + edgeOffset(neighborMask, side.getOpposite(), start, neighborScale));
+            float lowerEnd = Math.max(0.0f, neighborHeight + edgeOffset(neighborMask, side.getOpposite(), end, neighborScale));
             float startThickness = upperStart - lowerStart;
             float endThickness = upperEnd - lowerEnd;
             if (startThickness <= 0.0f && endThickness <= 0.0f) {
@@ -154,42 +154,66 @@ final class LawnSlopeSurface {
         emitter.normal(vertex, side.getOffsetX(), 0.0f, side.getOffsetZ());
     }
 
-    private static float edgeDrop(int mask, Direction side, float along) {
-        return switch (side) {
-            case NORTH -> LawnSlope.drop(mask, along, 0.0f);
-            case EAST -> LawnSlope.drop(mask, 1.0f, along);
-            case SOUTH -> LawnSlope.drop(mask, along, 1.0f);
-            case WEST -> LawnSlope.drop(mask, 0.0f, along);
-            default -> 0.0f;
+    private static boolean levelEdge(int mask, Direction side) {
+        if (mask == 0) {
+            return true;
+        }
+        float middle = LawnSlope.offset(mask, sideBit(side), 1);
+        return edgeOffset(mask, side, 0, 1) == middle && edgeOffset(mask, side, 1, 1) == middle;
+    }
+
+    private static float edgeOffset(int mask, Direction side, float along, float downScale) {
+        if (mask == 0) {
+            return 0;
+        }
+        if (along != 0 && along != 1) {
+            return LawnSlope.offset(mask, sideBit(side), downScale);
+        }
+        int bit = switch (side) {
+            case NORTH -> along == 0 ? LawnSlope.NW : LawnSlope.NE;
+            case EAST -> along == 0 ? LawnSlope.NE : LawnSlope.SE;
+            case SOUTH -> along == 0 ? LawnSlope.SW : LawnSlope.SE;
+            case WEST -> along == 0 ? LawnSlope.NW : LawnSlope.SW;
+            default -> throw new IllegalArgumentException("Expected a horizontal side");
         };
+        return LawnSlope.offset(mask, bit, downScale);
     }
 
-    private static List<List<TurfPatch>> buildTurf() {
-        List<List<TurfPatch>> allMasks = new ArrayList<>(MASK_COUNT);
-        for (int mask = 0; mask < MASK_COUNT; mask++) {
-            allMasks.add(validMask(mask) ? bakeTurf(mask) : List.of());
+    private static int[] tritIndices() {
+        int[] indices = new int[256];
+        for (int i = 1; i < indices.length; i++) {
+            indices[i] = 3 * indices[i >>> 1] + (i & 1);
         }
-        return List.copyOf(allMasks);
+        return indices;
     }
 
-    private static boolean validMask(int mask) {
-        for (int corner = 0; corner < CORNER_BITS.length; corner++) {
-            if ((mask & CORNER_BITS[corner]) != 0 && (mask & CORNER_EDGES[corner]) != 0) {
-                return false;
-            }
+    private static TurfPatch[] patches(int mask) {
+        int index = TRITS[mask & 255] + 2 * TRITS[mask >>> 8];
+        TurfPatch[] patches = TURF.get(index);
+        if (patches == null) {
+            patches = bakeTurf(mask);
+            TURF.compareAndSet(index, null, patches);
         }
-        return true;
+        return patches;
     }
 
-    private static List<TurfPatch> bakeTurf(int mask) {
-        float[] xs = cuts((mask & (LawnSlope.WEST | LawnSlope.NW | LawnSlope.SW)) != 0,
-            (mask & (LawnSlope.EAST | LawnSlope.NE | LawnSlope.SE)) != 0);
-        float[] zs = cuts((mask & (LawnSlope.NORTH | LawnSlope.NW | LawnSlope.NE)) != 0,
-            (mask & (LawnSlope.SOUTH | LawnSlope.SW | LawnSlope.SE)) != 0);
+    private static boolean needsCut(int mask, int edge, int start, int startEdge, int end, int endEdge) {
+        return LawnSlope.offset(mask, edge, 1) != 0
+            || LawnSlope.offset(mask, start, 1) != LawnSlope.offset(mask, startEdge, 1)
+            || LawnSlope.offset(mask, end, 1) != LawnSlope.offset(mask, endEdge, 1);
+    }
+
+    private static TurfPatch[] bakeTurf(int mask) {
+        float[] xs = cuts(
+            needsCut(mask, LawnSlope.WEST, LawnSlope.NW, LawnSlope.NORTH, LawnSlope.SW, LawnSlope.SOUTH),
+            needsCut(mask, LawnSlope.EAST, LawnSlope.NE, LawnSlope.NORTH, LawnSlope.SE, LawnSlope.SOUTH));
+        float[] zs = cuts(
+            needsCut(mask, LawnSlope.NORTH, LawnSlope.NW, LawnSlope.WEST, LawnSlope.NE, LawnSlope.EAST),
+            needsCut(mask, LawnSlope.SOUTH, LawnSlope.SW, LawnSlope.WEST, LawnSlope.SE, LawnSlope.EAST));
         Point[][] points = new Point[xs.length][zs.length];
         for (int x = 0; x < xs.length; x++) {
             for (int z = 0; z < zs.length; z++) {
-                points[x][z] = new Point(xs[x], zs[z], LawnSlope.drop(mask, xs[x], zs[z]));
+                points[x][z] = new Point(xs[x], zs[z], LawnSlope.offsetAt(mask, xs[x], zs[z], 1));
             }
         }
         List<TurfPatch> patches = new ArrayList<>();
@@ -209,7 +233,7 @@ final class LawnSlopeSurface {
                 }
             }
         }
-        return List.copyOf(patches);
+        return patches.toArray(TurfPatch[]::new);
     }
 
     private static float[] cuts(boolean low, boolean high) {
@@ -233,21 +257,26 @@ final class LawnSlopeSurface {
             return -1;
         }
         int edges = CORNER_EDGES[corner];
-        return (mask & CORNER_BITS[corner]) != 0 || (mask & edges) == edges ? corner : -1;
+        int first = Integer.lowestOneBit(edges);
+        // A thin layer scales only its downward bevel. Split opposing ramps too.
+        float left = LawnSlope.offset(mask, first, 1);
+        float right = LawnSlope.offset(mask, edges ^ first, 1);
+        boolean split = (left != 0 && right != 0) || LawnSlope.offset(mask, CORNER_BITS[corner], 1) != left + right;
+        return split ? corner : -1;
     }
 
     private static TurfPatch patch(Point a, Point b, Point c, Point d) {
+        return new TurfPatch(new Point[] {a, b, c, d}, normal(a, b, c, 1), normal(a, b, c, THIN_LAYER_DROP_SCALE));
+    }
+
+    private static Normal normal(Point a, Point b, Point c, float downScale) {
         float abX = b.x() - a.x();
-        float abY = a.drop() - b.drop();
+        float abY = b.offset(downScale) - a.offset(downScale);
         float abZ = b.z() - a.z();
         float acX = c.x() - a.x();
-        float acY = a.drop() - c.drop();
+        float acY = c.offset(downScale) - a.offset(downScale);
         float acZ = c.z() - a.z();
-        float nx = abY * acZ - abZ * acY;
-        float ny = abZ * acX - abX * acZ;
-        float nz = abX * acY - abY * acX;
-        return new TurfPatch(List.of(a, b, c, d), unitNormal(nx, ny, nz),
-            unitNormal(nx * THIN_LAYER_DROP_SCALE, ny, nz * THIN_LAYER_DROP_SCALE));
+        return unitNormal(abY * acZ - abZ * acY, abZ * acX - abX * acZ, abX * acY - abY * acX);
     }
 
     private static Normal unitNormal(float x, float y, float z) {
@@ -265,10 +294,13 @@ final class LawnSlopeSurface {
         }
     }
 
-    private record Point(float x, float z, float drop) {
+    private record Point(float x, float z, float offset) {
+        float offset(float downScale) {
+            return offset < 0 ? offset * downScale : offset;
+        }
     }
 
-    private record TurfPatch(List<Point> points, Normal normal, Normal thinLayerNormal) {
+    private record TurfPatch(Point[] points, Normal normal, Normal thinLayerNormal) {
     }
 
     private record Normal(float x, float y, float z) {

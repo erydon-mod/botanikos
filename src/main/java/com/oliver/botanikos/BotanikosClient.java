@@ -42,7 +42,8 @@ public final class BotanikosClient implements ClientModInitializer {
         ModelLoadingPlugin.register(context -> {
             Renderer renderer = RendererAccess.INSTANCE.getRenderer();
             UnaryOperator<RenderMaterial> frondMaterial = cutoutMaterials(renderer);
-            var frondAtlasMeshes = new ConcurrentHashMap<Sprite, Mesh[]>();
+            record FrondTileSet(Sprite sprite, Direction facing) {}
+            var frondAtlasMeshes = new ConcurrentHashMap<FrondTileSet, Mesh[]>();
             context.modifyModelAfterBake().register((model, bake) -> {
                 if (model == null || !(bake.id() instanceof ModelIdentifier id)
                     || !id.getNamespace().equals(Botanikos.MOWED_LAWN_ID.getNamespace())
@@ -67,7 +68,8 @@ public final class BotanikosClient implements ClientModInitializer {
                 if (renderer != null) {
                     Sprite sprite = bake.textureGetter().apply(LAWN_FRONDS);
                     if (sprite.getContents().getId().equals(LAWN_FRONDS.getTextureId())) {
-                        meshes = frondAtlasMeshes.computeIfAbsent(sprite, atlas -> LawnFronds.bake(renderer, atlas));
+                        meshes = frondAtlasMeshes.computeIfAbsent(new FrondTileSet(sprite, facing),
+                            key -> LawnFronds.bake(renderer, key.sprite(), key.facing()));
                     }
                 }
                 return new LawnSurfaceModel(model, facing, bake.textureGetter().apply(LAWN_TOP), frondMaterial, meshes, surfaceY);

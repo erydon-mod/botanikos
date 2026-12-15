@@ -129,6 +129,23 @@ def generateTopiaryModels = tasks.register('generateTopiaryModels') {
 }
 sourceSets.main.resources.srcDir(generateTopiaryModels)
 
+// Use Loader's development class path without starting the game or opening a world.
+def lawnTask = { String taskName, String testClass, String details ->
+    tasks.register(taskName, JavaExec) {
+        group = 'verification'
+        description = details
+        javaLauncher = javaToolchains.launcherFor(java.toolchain)
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = 'com.oliver.botanikos.Launcher'
+        args testClass
+        workingDir layout.buildDirectory.dir(taskName)
+        doFirst { workingDir.mkdirs() }
+    }
+}
+lawnTask('benchmarkLawn', 'LawnBenchmark', 'Measure lawn model emission on synthetic terrain using Indigo.')
+def lawnGeometry = lawnTask('verifyLawnGeometry', 'LawnGeometryTest', 'Check lawn joins and side clipping.')
+check.dependsOn(lawnGeometry)
+
 processResources {
     inputs.property 'version', version
     inputs.property 'minecraft_version', minecraft_version
