@@ -4,6 +4,14 @@
   "version": "${version}",
   "name": "Botanikos",
   "description": "Connected boxwood and yew hedges, clipped topiary, and directional lawns for formal gardens.",
+  "authors": ["Oliver"],
+  "contact": {
+    "homepage": "https://erydon.co.uk",
+    "sources": "https://github.com/erydon-mod/botanikos",
+    "issues": "https://github.com/erydon-mod/botanikos/issues"
+  },
+  "license": "LicenseRef-Oliver-Restricted-1.0",
+  "icon": "assets/botanikos/icon.png",
   "environment": "*",
   "mixins": [
     "botanikos.topiary.mixins.json",

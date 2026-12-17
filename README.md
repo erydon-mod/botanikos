@@ -38,10 +38,22 @@ The turf, raised blades and grass rim sample the active grass block colour at th
 
 Use the [Axiom mowing brush](tools/axiom/README.md) to mow existing layered grass in strips and keep each layer’s height and waterlogging. You can also convert other full blocks into Lawn and exclude ERYDON-tagged blocks. The edges update automatically when you paint or change the neighbouring terrain.
 
-Put the JAR in the profile’s `mods` folder with Fabric Loader 0.16.10 or later and Fabric API 0.92.11+1.20.1 or later for Minecraft 1.20.1. Clients running Sodium 0.5.x also need Indium for the lawn slopes, directional fronds and hedge joins. For multiplayer, install Botanikos on the server and each client.
+## Install and play
+
+Use Minecraft 1.20.1 with Java 17 or later, Fabric Loader 0.16.10 or later and Fabric API 0.92.11+1.20.1 or later for this Minecraft version. Put the Botanikos JAR in the profile’s `mods` folder. For multiplayer, install Botanikos on the server and each client.
+
+Clients running Sodium 0.5.x also need Indium for the lawn slopes, directional fronds and hedge joins. Botanikos works independently of the other ERYDON mods. Axiom and Iris are optional.
 
 With Iris and a compatible Complementary shader, hedge leaves, topiary crowns and raised lawn blades use the shader's leaf lighting. Light can soften the edges while the cutout textures keep their original coverage.
 
+See the [1.0.0 release notes](CHANGELOG.md). To [report a problem](https://github.com/erydon-mod/botanikos/issues), include your Minecraft, Fabric and Botanikos versions and the steps to reproduce it. For a rendering issue, include your renderer, shaders and a screenshot if possible.
+
+## Build and check
+
 To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./gradlew build` on other platforms. The installable JAR is in `build/libs`.
 
-The build checks lawn height pairs, corners and stacked joins. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison with 0.1.12.
+The build checks lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
+
+## Licence
+
+Botanikos by Oliver uses [Oliver's Minecraft Mods Restricted License 1.0](LICENSE). See the [artwork sources](ASSET_PROVENANCE.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for separate terms and attribution.

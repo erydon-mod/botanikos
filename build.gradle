@@ -156,6 +156,14 @@ def foliageLighting = tasks.register('verifyFoliageLighting', JavaExec) {
 check.dependsOn(foliageLighting)
 
 processResources {
+    from(files('LICENSE', 'THIRD_PARTY_NOTICES.md', 'ASSET_PROVENANCE.md')) {
+        into 'META-INF'
+    }
+    from('LICENSES') {
+        include 'OFL-1.1.txt'
+        into 'META-INF/LICENSES'
+    }
+
     inputs.property 'version', version
     inputs.property 'minecraft_version', minecraft_version
     inputs.property 'loader_version', loader_version
