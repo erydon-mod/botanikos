@@ -22,6 +22,15 @@ The seven files below live in `assets/botanikos/textures/block`. The first lawn 
 
 [The source artwork script](tools/art/topiary_textures.py) draws both species, both sprig patterns, the stem and both repeating hedge textures using Python and Pillow. These seven artwork files are part of Botanikos.
 
-## Mod icon
+## Botanikos emblem and name plaque
 
-`assets/botanikos/icon.png` is the unmodified transparent 256 × 256 Parterre C emblem from the Botanikos marketing pack. The Blender design combines Kylorion stone, polished bronze and a raised B in Cinzel SemiBold. See [third-party notices](THIRD_PARTY_NOTICES.md) for font credits.
+Oliver's Parterre C artwork combines Kylorion stone, polished bronze and raised Cinzel SemiBold lettering. The two Blender animations use a moving light over the same materials as the still artwork. See [third-party notices](THIRD_PARTY_NOTICES.md) for font credits.
+
+The Collection exporter samples the original transparent PNG sequences at 20 frames per second from 24 fps renders. Each loop omits the separate closing frame that duplicates the first lighting state.
+
+| Artwork | Source and use |
+| --- | --- |
+| `assets/botanikos/icon.png` | Unmodified 512 × 512 transparent B icon from the Botanikos marketing pack, used by Fabric and Mod Menu. |
+| `assets/botanikos/textures/item/emblem.png` | The 52-frame B animation supplies 43 square frames of 64 × 64 pixels for the Creative tab. Minecraft advances one frame each tick. |
+| `assets/botanikos/textures/gui/botanikos-logo-gui.png` | The 183-frame name plaque animation supplies 152 frames of 256 × 70 pixels for the Mod Menu help screen. |
+| `docs/branding/botanikos-logo.gif` | The same name plaque rendered against black for the repository README. This GIF stays outside the game JAR. |

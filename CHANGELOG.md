@@ -5,7 +5,8 @@
 - Plant boxwood or yew hedges. They join around corners and rise into taller runs when stacked.
 - Place a matching topiary ball and right-click with the same item to choose one of three sizes. Sneak while placing another ball on top to stack the crowns.
 - Lay lawns in opposite directions for mowing stripes. Stack up to eight lawn layers and use waterlogging where needed.
-- Hover over the items in Natural Blocks for placement tips.
+- Find all six garden items under the animated B on the Botanikos Creative tab or in Natural Blocks. Hover over an item for placement tips.
+- Open Botanikos in Mod Menu for links to the garden guide and issue tracker beneath the animated name plaque.
 
 ## Changed
 
@@ -18,4 +19,4 @@
 
 ## Installation
 
-Use Fabric on Minecraft 1.20.1, Java 17 or later, Fabric Loader 0.16.10 or later and Fabric API 0.92.11+1.20.1 or later for that game version. Install Botanikos on each client and the server. Add Indium on clients using Sodium 0.5.x. Axiom and Iris are optional.
+Use Fabric on Minecraft 1.20.1, Java 17 or later, Fabric Loader 0.16.10 or later and Fabric API 0.92.11+1.20.1 or later for that game version. Install Botanikos on each client and the server. Add Indium on clients using Sodium 0.5.x. Axiom, Iris and Mod Menu are optional.

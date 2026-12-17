@@ -1,4 +1,9 @@
 {
+  "itemGroup.botanikos": "Botanikos",
+  "item.botanikos.emblem": "Botanikos Emblem",
+  "screen.botanikos.help": "Help and links",
+  "button.botanikos.guide": "Garden guide",
+  "button.botanikos.issues": "Report a problem",
   "block.botanikos.mowed_lawn": "Lawn",
   "block.botanikos.mowed_lawn_layer": "Lawn Layer",
   "block.botanikos.box_edging": "Boxwood Hedge",

@@ -1,6 +1,10 @@
 # Botanikos 1.0.0
 
-Botanikos adds boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look in **Natural Blocks** for the garden blocks.
+![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
+
+Botanikos adds boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look for the animated **B** on the **Botanikos** Creative tab. All six items are also in **Natural Blocks**.
+
+If you use Mod Menu, select **Botanikos** and open its configuration screen. The Botanikos plaque appears above links to this guide and the issue tracker.
 
 ### Hedges
 
@@ -42,7 +46,7 @@ Use the [Axiom mowing brush](tools/axiom/README.md) to mow existing layered gras
 
 Use Minecraft 1.20.1 with Java 17 or later, Fabric Loader 0.16.10 or later and Fabric API 0.92.11+1.20.1 or later for this Minecraft version. Put the Botanikos JAR in the profile’s `mods` folder. For multiplayer, install Botanikos on the server and each client.
 
-Clients running Sodium 0.5.x also need Indium for the lawn slopes, directional fronds and hedge joins. Botanikos works independently of the other ERYDON mods. Axiom and Iris are optional.
+Clients running Sodium 0.5.x also need Indium for the lawn slopes, directional fronds and hedge joins. Botanikos works independently of the other ERYDON mods. Axiom, Iris and Mod Menu are optional.
 
 With Iris and a compatible Complementary shader, hedge leaves, topiary crowns and raised lawn blades use the shader's leaf lighting. Light can soften the edges while the cutout textures keep their original coverage.
 

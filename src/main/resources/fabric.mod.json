@@ -21,7 +21,11 @@
   ],
   "entrypoints": {
     "main": ["com.oliver.botanikos.Botanikos"],
-    "client": ["com.oliver.botanikos.BotanikosClient"]
+    "client": ["com.oliver.botanikos.BotanikosClient"],
+    "modmenu": ["com.oliver.botanikos.client.BotanikosModMenu"]
+  },
+  "suggests": {
+    "modmenu": "*"
   },
   "depends": {
     "fabricloader": ">=${loader_version}",

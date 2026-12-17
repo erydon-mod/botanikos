@@ -2,6 +2,7 @@ package com.oliver.botanikos;
 
 import java.util.List;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.block.AbstractBlock;
 import net.minecraft.block.Block;
@@ -10,9 +11,11 @@ import net.minecraft.block.piston.PistonBehavior;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemGroups;
+import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.sound.BlockSoundGroup;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 public final class Botanikos implements ModInitializer {
@@ -32,19 +35,23 @@ public final class Botanikos implements ModInitializer {
     @Override
     public void onInitialize() {
         LegacyTopiary.register();
-        Item lawnItem = registerBlockItem(MOWED_LAWN_ID, MOWED_LAWN);
-        Item layerItem = registerBlockItem(MOWED_LAWN_LAYER_ID, MOWED_LAWN_LAYER);
-        Item boxEdgingItem = registerHedge(BOX_EDGING_ID, BOX_EDGING);
-        Item yewHedgeItem = registerHedge(YEW_HEDGE_ID, YEW_HEDGE);
-        List<Item> topiaryItems = List.of(registerTopiary("topiary_ball_buxus", MapColor.GREEN),
+        List<Item> gardenItems = List.of(
+            registerBlockItem(MOWED_LAWN_ID, MOWED_LAWN),
+            registerBlockItem(MOWED_LAWN_LAYER_ID, MOWED_LAWN_LAYER),
+            registerHedge(BOX_EDGING_ID, BOX_EDGING),
+            registerHedge(YEW_HEDGE_ID, YEW_HEDGE),
+            registerTopiary("topiary_ball_buxus", MapColor.GREEN),
             registerTopiary("topiary_ball_yew", MapColor.DARK_GREEN));
-        ItemGroupEvents.modifyEntriesEvent(ItemGroups.NATURAL).register(entries -> {
-            entries.add(lawnItem);
-            entries.add(layerItem);
-            entries.add(boxEdgingItem);
-            entries.add(yewHedgeItem);
-            topiaryItems.forEach(entries::add);
-        });
+
+        Item emblem = Registry.register(Registries.ITEM, new Identifier("botanikos", "emblem"),
+            new Item(new Item.Settings()));
+        Registry.register(Registries.ITEM_GROUP, new Identifier("botanikos", "botanikos"),
+            FabricItemGroup.builder()
+                .icon(() -> new ItemStack(emblem))
+                .displayName(Text.translatable("itemGroup.botanikos"))
+                .entries((context, entries) -> gardenItems.forEach(entries::add))
+                .build());
+        ItemGroupEvents.modifyEntriesEvent(ItemGroups.NATURAL).register(entries -> gardenItems.forEach(entries::add));
     }
 
     private static AbstractBlock.Settings lawnSettings() {
