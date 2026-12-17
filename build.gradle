@@ -5,6 +5,12 @@ plugins {
 group = maven_group
 version = mod_version
 
+// A synced workspace can keep resource directories open between Gradle runs.
+def localBuild = providers.gradleProperty('botanikosBuildDir').orNull
+if (localBuild != null) {
+    layout.buildDirectory.set(file(localBuild))
+}
+
 base {
     archivesName = "botanikos-fabric-mc${minecraft_version}"
 }
@@ -154,6 +160,47 @@ def foliageLighting = tasks.register('verifyFoliageLighting', JavaExec) {
     mainClass = 'com.oliver.botanikos.FoliageLightingTest'
 }
 check.dependsOn(foliageLighting)
+
+// Separate from the fast checks. Only this task sees the server test entry point.
+def testWorld
+def cleanTestWorld = tasks.register('cleanTopiaryTestWorld') {
+    doLast {
+        if (testWorld != null && testWorld.parentFile == file(System.getProperty('java.io.tmpdir')).canonicalFile
+                && testWorld.name.startsWith('botanikos-gametest-')) {
+            project.delete(testWorld)
+        }
+    }
+}
+tasks.register('verifyTopiaryMigration', JavaExec) {
+    group = 'verification'
+    finalizedBy cleanTestWorld
+    description = 'Save and reload old topiary across two chunks on an isolated Fabric GameTest server.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.test.runtimeClasspath + files('src/gametest/resources')
+    mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotServer'
+    args 'nogui'
+    maxHeapSize = '1536m'
+    jvmArgs '-XX:ActiveProcessorCount=3'
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'fabric.development', 'true'
+    systemProperty 'fabric-api.gametest', 'true'
+    def report = layout.buildDirectory.file('test-results/topiary-migration/result.xml')
+    systemProperty 'fabric-api.gametest.report-file', report.get().asFile.absolutePath
+    doFirst {
+        report.get().asFile.parentFile.mkdirs()
+        java.nio.file.Files.deleteIfExists(report.get().asFile.toPath())
+        testWorld = java.nio.file.Files.createTempDirectory('botanikos-gametest-').toFile().canonicalFile
+        workingDir testWorld
+        new File(testWorld, 'server.properties').text = 'server-ip=127.0.0.1\nserver-port=0\n'
+    }
+    doLast {
+        def cases = new XmlSlurper().parse(report.get().asFile).depthFirst().findAll { it.name() == 'testcase' }
+        if (cases.size() != 1 || !cases[0].@name.text().endsWith('.migrateacrosschunks')
+                || cases[0].failure.size() || cases[0].error.size() || cases[0].skipped.size()) {
+            throw new GradleException("Unexpected result in ${report.get().asFile}")
+        }
+    }
+}
 
 processResources {
     from(files('LICENSE', 'THIRD_PARTY_NOTICES.md', 'ASSET_PROVENANCE.md')) {

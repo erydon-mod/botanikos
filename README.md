@@ -54,6 +54,10 @@ To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./g
 
 The build checks lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
 
+Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server test uses a disposable Fabric GameTest world. It loads medium and large plants across a chunk boundary, then saves and reloads the converted plants. Its report is in `build/test-results/topiary-migration/result.xml`.
+
+If a sync service locks the build folder, set `-PbotanikosBuildDir=<local output directory>` to keep generated files outside the synced repository.
+
 ## Licence
 
 Botanikos by Oliver uses [Oliver's Minecraft Mods Restricted License 1.0](LICENSE). See the [artwork sources](ASSET_PROVENANCE.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for separate terms and attribution.
