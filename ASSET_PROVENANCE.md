@@ -30,7 +30,7 @@ The Collection exporter samples the original transparent PNG sequences at 20 fra
 
 | Artwork | Source and use |
 | --- | --- |
-| `assets/botanikos/icon.png` | Unmodified 512 × 512 transparent B icon from the Botanikos marketing pack, used by Fabric and Mod Menu. |
+| `assets/botanikos/icon.png` | The transparent 512 × 512 icon for Fabric and Mod Menu uses the full Botanikos name plaque on a padded square canvas from the Botanikos marketing pack. |
 | `assets/botanikos/textures/item/emblem.png` | The 52-frame B animation supplies 43 square frames of 64 × 64 pixels for the Creative tab. Minecraft advances one frame each tick. |
 | `assets/botanikos/textures/gui/botanikos-logo-gui.png` | The 183-frame name plaque animation supplies 152 frames of 256 × 70 pixels for the Mod Menu help screen. |
 | `docs/branding/botanikos-logo.gif` | The same name plaque rendered against black for the repository README. This GIF stays outside the game JAR. |

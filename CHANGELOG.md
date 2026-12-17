@@ -1,3 +1,7 @@
+# Botanikos 1.0.1
+
+- Mod Menu now shows the full Botanikos name on the plaque. The Creative tab keeps its animated B and the help screen keeps its animated name plaque.
+
 # Botanikos 1.0.0
 
 ## Added

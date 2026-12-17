@@ -1,4 +1,4 @@
-# Botanikos 1.0.0
+# Botanikos 1.0.1
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
@@ -50,7 +50,7 @@ Clients running Sodium 0.5.x also need Indium for the lawn slopes, directional f
 
 With Iris and a compatible Complementary shader, hedge leaves, topiary crowns and raised lawn blades use the shader's leaf lighting. Light can soften the edges while the cutout textures keep their original coverage.
 
-See the [1.0.0 release notes](CHANGELOG.md). To [report a problem](https://github.com/erydon-mod/botanikos/issues), include your Minecraft, Fabric and Botanikos versions and the steps to reproduce it. For a rendering issue, include your renderer, shaders and a screenshot if possible.
+See the [1.0.1 release notes](CHANGELOG.md). To [report a problem](https://github.com/erydon-mod/botanikos/issues), include your Minecraft, Fabric and Botanikos versions and the steps to reproduce it. For a rendering issue, include your renderer, shaders and a screenshot if possible.
 
 ## Build and check
 
