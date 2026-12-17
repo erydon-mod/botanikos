@@ -1,11 +1,15 @@
 package com.oliver.botanikos;
 
+import java.util.List;
 import net.minecraft.block.BlockState;
+import net.minecraft.client.item.TooltipContext;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemPlacementContext;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemUsageContext;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
@@ -103,6 +107,11 @@ final class TopiaryBlockItem extends PlantingSurface.PlantedItem {
         public ActionResult useOnBlock(ItemUsageContext context) {
             TopiaryBlockItem canonical = (TopiaryBlockItem) block.canonicalBlock().asItem();
             return canonical.place(new ItemPlacementContext(context));
+        }
+
+        @Override
+        public void appendTooltip(ItemStack stack, World world, List<Text> tooltip, TooltipContext context) {
+            block.canonicalBlock().appendTooltip(stack, world, tooltip, context);
         }
 
         @Override

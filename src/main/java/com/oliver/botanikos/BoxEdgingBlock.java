@@ -140,6 +140,7 @@ final class BoxEdgingBlock extends Block {
     @Override
     public void appendTooltip(ItemStack stack, BlockView world, List<Text> tooltip, TooltipContext context) {
         tooltip.add(Text.translatable(tooltipKey).formatted(Formatting.GRAY));
+        tooltip.add(Text.translatable("tooltip.botanikos.hedge.stack").formatted(Formatting.GRAY));
     }
 
     @Override

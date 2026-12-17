@@ -9,7 +9,11 @@
   "block.botanikos.topiary_ball_yew": "Yew Topiary Ball",
   "block.botanikos.topiary_ball_yew_medium": "Medium Yew Topiary Ball",
   "block.botanikos.topiary_ball_yew_large": "Large Yew Topiary Ball",
-  "tooltip.botanikos.topiary.resize": "Use another matching ball to cycle small, medium and large.",
-  "tooltip.botanikos.box_edging": "Low box edging for parterres. Stack it to build a hedge.",
-  "tooltip.botanikos.yew_hedge": "Stack pieces to build a taller yew hedge."
+  "tooltip.botanikos.lawn.direction": "Face opposite ways on alternate rows for stripes.",
+  "tooltip.botanikos.lawn.layers": "Stack up to 8 layers on top. The first sets the direction.",
+  "tooltip.botanikos.topiary.resize": "Use a matching ball to resize the top ball.",
+  "tooltip.botanikos.topiary.stack": "Sneak and use it on the crown to stack another.",
+  "tooltip.botanikos.box_edging": "Joins other boxwood hedges at the same height.",
+  "tooltip.botanikos.yew_hedge": "Joins other yew hedges at the same height.",
+  "tooltip.botanikos.hedge.stack": "Stack matching pieces for a taller hedge."
 }

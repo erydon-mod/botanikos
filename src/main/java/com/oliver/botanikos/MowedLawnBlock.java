@@ -1,12 +1,17 @@
 package com.oliver.botanikos;
 
+import java.util.List;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.HorizontalFacingBlock;
+import net.minecraft.client.item.TooltipContext;
 import net.minecraft.item.ItemPlacementContext;
+import net.minecraft.item.ItemStack;
 import net.minecraft.state.StateManager;
+import net.minecraft.text.Text;
 import net.minecraft.util.BlockMirror;
 import net.minecraft.util.BlockRotation;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.shape.VoxelShape;
@@ -31,6 +36,14 @@ public class MowedLawnBlock extends HorizontalFacingBlock {
     @Override
     public BlockState getPlacementState(ItemPlacementContext context) {
         return getDefaultState().with(FACING, context.getHorizontalPlayerFacing());
+    }
+
+    @Override
+    public void appendTooltip(ItemStack stack, BlockView world, List<Text> tooltip, TooltipContext context) {
+        tooltip.add(Text.translatable("tooltip.botanikos.lawn.direction").formatted(Formatting.GRAY));
+        if (this instanceof MowedLawnLayerBlock) {
+            tooltip.add(Text.translatable("tooltip.botanikos.lawn.layers").formatted(Formatting.GRAY));
+        }
     }
 
     @Override

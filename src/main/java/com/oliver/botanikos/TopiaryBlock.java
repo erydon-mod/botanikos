@@ -120,6 +120,7 @@ class TopiaryBlock extends Block {
     public void appendTooltip(ItemStack stack, BlockView world, List<Text> tooltip, TooltipContext context) {
         if (this == canonical) {
             tooltip.add(Text.translatable("tooltip.botanikos.topiary.resize").formatted(Formatting.GRAY));
+            tooltip.add(Text.translatable("tooltip.botanikos.topiary.stack").formatted(Formatting.GRAY));
         }
     }
 
