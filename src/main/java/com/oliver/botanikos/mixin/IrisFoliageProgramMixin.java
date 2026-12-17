@@ -20,10 +20,7 @@ abstract class IrisFoliageProgramMixin {
     @Inject(method = "<init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lnet/irisshaders/iris/shaderpack/programs/ProgramSet;Lnet/irisshaders/iris/shaderpack/properties/ShaderProperties;Lnet/irisshaders/iris/gl/blending/BlendModeOverride;)V",
         at = @At("RETURN"), require = 0, remap = false)
     private void botanikos$applyFoliageLighting(CallbackInfo ci) {
-        if (!ComplementaryFoliageLighting.ENABLED || !"gbuffers_terrain".equals(name)) {
-            return;
-        }
-        var sources = ComplementaryFoliageLighting.adapt(vertexSource, fragmentSource);
+        var sources = ComplementaryFoliageLighting.adaptProgram(name, vertexSource, fragmentSource);
         if (sources != null) {
             vertexSource = sources.vertex();
             fragmentSource = sources.fragment();

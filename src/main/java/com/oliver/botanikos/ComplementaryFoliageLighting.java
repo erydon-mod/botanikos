@@ -1,6 +1,7 @@
 package com.oliver.botanikos;
 
 import java.util.List;
+import java.util.regex.Pattern;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.Sprite;
 import net.minecraft.screen.PlayerScreenHandler;
@@ -19,7 +20,12 @@ public final class ComplementaryFoliageLighting {
     private static final String VERTEX_VARYING = "flat out vec2 midCoord;";
     private static final String FRAGMENT_VARYING = "flat in vec2 midCoord;";
     private static final String VERTEX_MIDPOINT = "midCoord = (gl_TextureMatrix[0] * mc_midTexCoord).st;";
-    private static final String FRAGMENT_LIGHTING = "DoLighting(color, shadowMult, playerPos, viewPos, lViewPos,";
+    private static final String FRAGMENT_LIGHTING = "DoLighting(color, shadowMult, playerPos, viewPos,";
+    // r5.11 passes the normalised view vector before lViewPos. Keep the pack's call verbatim.
+    private static final Pattern LIGHTING_CALL = Pattern.compile(Pattern.quote(FRAGMENT_LIGHTING)
+        + "\\s*(?:nViewPos,\\s*)?lViewPos, geoNormal, normalM, dither,\\s*"
+        + "worldGeoNormal, lmCoordM, noSmoothLighting, noDirectionalShading, noVanillaAO,\\s*"
+        + "centerShadowBias, subsurfaceMode, smoothnessG, highlightMult, emission\\);");
 
     private ComplementaryFoliageLighting() {
     }
@@ -39,11 +45,20 @@ public final class ComplementaryFoliageLighting {
             : new Vector4f(1.0f, 1.0f, 0.0f, 0.0f);
     }
 
+    public static Sources adaptProgram(String name, String vertex, String fragment) {
+        // Older packs use terrain for both passes. Iris prefers the separate cutout program when present.
+        if (!ENABLED || !("gbuffers_terrain".equals(name) || "gbuffers_terrain_cutout".equals(name))) {
+            return null;
+        }
+        return adapt(vertex, fragment);
+    }
+
     public static Sources adapt(String vertex, String fragment) {
         if (vertex == null || fragment == null || !hasOne(vertex, VERTEX_VARYING) || !hasOne(vertex, VERTEX_MIDPOINT)
             || !hasOne(fragment, FRAGMENT_VARYING) || !hasOne(fragment, FRAGMENT_LIGHTING)
+            || vertex.contains("botanikosFoliage") || fragment.contains("botanikosFoliage")
             || !fragment.contains("int subsurfaceMode = 0;") || !fragment.contains("subsurfaceMode = 2;")
-            || !fragment.contains("worldGeoNormal, lmCoordM, noSmoothLighting, noDirectionalShading, noVanillaAO")) {
+            || !LIGHTING_CALL.matcher(fragment).find()) {
             return null;
         }
 

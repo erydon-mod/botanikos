@@ -146,6 +146,15 @@ lawnTask('benchmarkLawn', 'LawnBenchmark', 'Measure lawn model emission on synth
 def lawnGeometry = lawnTask('verifyLawnGeometry', 'LawnGeometryTest', 'Check lawn joins and side clipping.')
 check.dependsOn(lawnGeometry)
 
+def foliageLighting = tasks.register('verifyFoliageLighting', JavaExec) {
+    group = 'verification'
+    description = 'Check Complementary terrain and cutout foliage lighting without launching Minecraft.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.oliver.botanikos.FoliageLightingTest'
+}
+check.dependsOn(foliageLighting)
+
 processResources {
     inputs.property 'version', version
     inputs.property 'minecraft_version', minecraft_version
