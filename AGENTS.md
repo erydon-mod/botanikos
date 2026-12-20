@@ -30,5 +30,27 @@ work separate. Explain commits, pushes and their results briefly.
 Stop delivery if checks fail, the remote diverges, the identity is wrong or
 the reviewed changes cannot be safely separated. Never force-push. Obtain
 separate approval for rewriting history, deleting refs, merging pull requests,
-publishing releases, changing repository settings or installing into a player
-profile.
+publishing releases, changing repository settings or installing into any
+profile outside the Botanikos workflow below.
+
+## Building and installing Botanikos on Windows
+
+When creating a new Botanikos JAR for the owner, back up the outgoing JAR
+and install the new one in CurseForge 1.20.1 v3 as part of the same task.
+This installation is authorised unless the user requests a build only or
+specifies another destination. Routine checks and CI leave the profile alone.
+
+- Backup folder `%USERPROFILE%\Erydon Files\JARs\Botanikos`
+- Active mods folder `%USERPROFILE%\curseforge\minecraft\Instances\1.20.1 v3\mods`
+
+1. Wait for the build and checks to pass. Verify the finished remapped JAR's
+   mod ID, version and Minecraft target against the requested build and profile.
+2. Before replacing an installed Botanikos JAR, copy it to the backup folder
+   and verify its SHA-256 against the original. Reuse an identical backup.
+   If a backup with the same name has a different hash, keep both under
+   distinct names. Stop before replacement if the backup cannot be verified.
+3. Install the verified JAR in the active mods folder. Confirm exactly one
+   Botanikos JAR is active and its SHA-256 matches the build. Preserve all
+   other mods, saves, options and resource packs.
+4. Report the installed version and the backup location. Launch Minecraft
+   only when requested.
