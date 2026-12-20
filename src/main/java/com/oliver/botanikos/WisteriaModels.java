@@ -37,17 +37,21 @@ import net.minecraft.world.BlockRenderView;
 
 final class WisteriaModels extends ForwardingBakedModel {
     private final Atlas atlas;
+    private final boolean white;
     private final List<BakedQuad> inventory;
 
     static void register() {
-        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutoutMipped(), Botanikos.WISTERIA);
-        ColorProviderRegistry.ITEM.register((stack, shade) -> shade * 0x00010101, Botanikos.WISTERIA);
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutoutMipped(), Botanikos.WISTERIA, Botanikos.WHITE_WISTERIA);
+        ColorProviderRegistry.ITEM.register((stack, shade) -> shade * 0x00010101, Botanikos.WISTERIA, Botanikos.WHITE_WISTERIA);
         ModelLoadingPlugin.register(context -> {
             Map<Sprite, Atlas> atlases = new ConcurrentHashMap<>();
             context.modifyModelAfterBake().register((model, bake) -> {
                 if (model == null || !(bake.id() instanceof ModelIdentifier id)
-                    || !id.getNamespace().equals(Botanikos.WISTERIA_ID.getNamespace())
-                    || !id.getPath().equals(Botanikos.WISTERIA_ID.getPath())) {
+                    || !id.getNamespace().equals(Botanikos.WISTERIA_ID.getNamespace())) {
+                    return model;
+                }
+                boolean white = id.getPath().equals(Botanikos.WHITE_WISTERIA_ID.getPath());
+                if (!white && !id.getPath().equals(Botanikos.WISTERIA_ID.getPath())) {
                     return model;
                 }
                 Sprite leaves = bake.textureGetter().apply(sprite(WisteriaMesh.LEAVES));
@@ -55,8 +59,9 @@ final class WisteriaModels extends ForwardingBakedModel {
                     WisteriaMesh.LEAVES, leaf,
                     WisteriaMesh.BARK, bake.textureGetter().apply(sprite(WisteriaMesh.BARK)),
                     WisteriaMesh.SPRAY, bake.textureGetter().apply(sprite(WisteriaMesh.SPRAY)),
+                    WisteriaMesh.WHITE_FLOWERS, bake.textureGetter().apply(sprite(WisteriaMesh.WHITE_FLOWERS)),
                     WisteriaMesh.FLOWERS, bake.textureGetter().apply(sprite(WisteriaMesh.FLOWERS)))));
-                return new WisteriaModels(model, atlas, id.getVariant().equals("inventory"));
+                return new WisteriaModels(model, atlas, id.getVariant().equals("inventory"), white);
             });
         });
     }
@@ -65,10 +70,11 @@ final class WisteriaModels extends ForwardingBakedModel {
         return new SpriteIdentifier(PlayerScreenHandler.BLOCK_ATLAS_TEXTURE, new Identifier("botanikos", "block/" + name));
     }
 
-    private WisteriaModels(BakedModel model, Atlas atlas, boolean item) {
+    private WisteriaModels(BakedModel model, Atlas atlas, boolean item, boolean white) {
         this.wrapped = model;
         this.atlas = atlas;
-        inventory = item ? atlas.standalone(true, true) : null;
+        this.white = white;
+        inventory = item ? atlas.standalone(true, true, white) : null;
     }
 
     @Override
@@ -95,7 +101,8 @@ final class WisteriaModels extends ForwardingBakedModel {
             return inventory;
         }
         boolean canopy = state == null || state.get(WisteriaBlock.GROWTH) != WisteriaBlock.Growth.STEM;
-        return atlas.fallback.computeIfAbsent(canopy, flowering -> atlas.standalone(flowering, false));
+        String texture = canopy ? (white ? WisteriaMesh.WHITE_FLOWERS : WisteriaMesh.FLOWERS) : WisteriaMesh.BARK;
+        return atlas.fallback.computeIfAbsent(texture, key -> atlas.standalone(canopy, false, white));
     }
 
     @Override
@@ -107,10 +114,10 @@ final class WisteriaModels extends ForwardingBakedModel {
         }
         WisteriaBlock.Layout layout = WisteriaBlock.survey(state, world, pos);
         int variant = WisteriaMesh.variant(pos.getX(), pos.getY(), pos.getZ());
-        atlas.mesh(layout, variant).outputTo(context.getEmitter());
+        atlas.mesh(layout, variant, white).outputTo(context.getEmitter());
     }
 
-    private record Key(WisteriaBlock.Layout layout, int variant) {}
+    private record Key(WisteriaBlock.Layout layout, int variant, boolean white) {}
 
     // One bounded cache per atlas reload. Keys contain no world, position or block state references.
     static final class Atlas {
@@ -118,7 +125,7 @@ final class WisteriaModels extends ForwardingBakedModel {
         private final RenderMaterial material = renderer == null ? null : renderer.materialFinder()
             .blendMode(BlendMode.CUTOUT_MIPPED).ambientOcclusion(TriState.FALSE).find();
         private final Map<String, Sprite> sprites;
-        private final Map<Boolean, List<BakedQuad>> fallback = new ConcurrentHashMap<>();
+        private final Map<String, List<BakedQuad>> fallback = new ConcurrentHashMap<>();
         private final ConcurrentMap<Key, Mesh> meshes =
             CacheBuilder.newBuilder().maximumSize(384).<Key, Mesh>build().asMap();
 
@@ -126,8 +133,8 @@ final class WisteriaModels extends ForwardingBakedModel {
             this.sprites = sprites;
         }
 
-        Mesh mesh(WisteriaBlock.Layout layout, int variant) {
-            Key key = new Key(layout, variant);
+        Mesh mesh(WisteriaBlock.Layout layout, int variant, boolean white) {
+            Key key = new Key(layout, variant, white && layout.canopy());
             Mesh existing = meshes.get(key);
             return existing != null ? existing : meshes.computeIfAbsent(key, this::bake);
         }
@@ -135,25 +142,29 @@ final class WisteriaModels extends ForwardingBakedModel {
         private Mesh bake(Key key) {
             MeshBuilder builder = renderer.meshBuilder();
             QuadEmitter emitter = builder.getEmitter();
-            emit(key.layout, key.variant, false, quad -> emitter.fromVanilla(quad, material, null).emit());
+            emit(key.layout, key.variant, false, key.white, quad -> emitter.fromVanilla(quad, material, null).emit());
             return builder.build();
         }
 
-        private List<BakedQuad> standalone(boolean canopy, boolean item) {
+        private List<BakedQuad> standalone(boolean canopy, boolean item, boolean white) {
             List<BakedQuad> quads = new ArrayList<>();
-            emit(new WisteriaBlock.Layout(0, WisteriaMesh.DOWN, canopy), 7, item, quads::add);
+            emit(new WisteriaBlock.Layout(0, WisteriaMesh.DOWN, canopy), 7, item, white, quads::add);
             return List.copyOf(quads);
         }
 
-        private void emit(WisteriaBlock.Layout layout, int variant, boolean item, Consumer<BakedQuad> out) {
-            for (var face : WisteriaMesh.build(layout.links(), layout.solid(), layout.canopy(), variant)) {
+        private void emit(WisteriaBlock.Layout layout, int variant, boolean item, boolean white, Consumer<BakedQuad> out) {
+            float shift = item ? .25f : 0, height = item ? .105f : 0, scale = item ? 2f / 3 : 1;
+            for (var face : WisteriaMesh.build(layout.links(), layout.solid(), layout.canopy(), variant,
+                    layout.bottomWall(), layout.topWall(), layout.layers())) {
                 var normal = face.normal();
-                Sprite sprite = sprites.get(face.texture());
+                Sprite sprite = sprites.get(white && WisteriaMesh.FLOWERS.equals(face.texture())
+                    ? WisteriaMesh.WHITE_FLOWERS : face.texture());
                 int tint = item ? Math.round((face.a().tone() + face.b().tone() + face.c().tone() + face.d().tone()) * 63.75f) : -1;
-                out.accept(TopiaryModels.bakeFace(face.a(), face.b(), face.c(), face.d(), sprite, normal, 0, 0, 0, 1, tint));
+                out.accept(TopiaryModels.bakeFace(face.a(), face.b(), face.c(), face.d(), sprite, normal,
+                    shift, height, shift, scale, tint));
                 if (face.doubleSided()) {
                     out.accept(TopiaryModels.bakeFace(face.d(), face.c(), face.b(), face.a(), sprite,
-                        normal.scale(-1), 0, 0, 0, 1, tint));
+                        normal.scale(-1), shift, height, shift, scale, tint));
                 }
             }
         }

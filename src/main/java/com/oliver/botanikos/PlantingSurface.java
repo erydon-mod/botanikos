@@ -2,16 +2,29 @@ package com.oliver.botanikos;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.block.enums.SlabType;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.ItemPlacementContext;
 import net.minecraft.state.property.Properties;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.BlockView;
+import net.minecraft.world.World;
 
 final class PlantingSurface {
     private PlantingSurface() {
+    }
+
+    // Picking a plant along a chunk boundary must never load the next chunk.
+    static BlockState outlineNeighbor(BlockView world, BlockPos pos) {
+        if (world instanceof World level) {
+            var chunk = level.getChunkManager().getWorldChunk(ChunkSectionPos.getSectionCoord(pos.getX()),
+                ChunkSectionPos.getSectionCoord(pos.getZ()));
+            return chunk == null ? Blocks.AIR.getDefaultState() : chunk.getBlockState(pos);
+        }
+        return world.getBlockState(pos);
     }
 
     static int layersUnder(BlockView view, BlockPos pos) {

@@ -37,6 +37,10 @@ public final class TopiaryRaycast {
     }
 
     public static boolean isOverhangingPlant(BlockState state) {
+        return state.getBlock() instanceof WisteriaBlock || hasWideOutline(state);
+    }
+
+    private static boolean hasWideOutline(BlockState state) {
         return TopiaryBlock.isCrownAnchor(state)
             || state.getBlock() instanceof BoxEdgingBlock && state.get(BoxEdgingBlock.LAYERS) < 8;
     }
@@ -86,6 +90,8 @@ public final class TopiaryRaycast {
         private long windowMin = Long.MIN_VALUE;
         private long windowMax = Long.MIN_VALUE;
         private boolean windowHasCrowns;
+        private boolean windowHasVines;
+        private LongOpenHashSet vineSections;
         private long traversedChunk = Long.MIN_VALUE;
         private boolean traversedChunkLoaded;
         private BlockHitResult best;
@@ -112,16 +118,23 @@ public final class TopiaryRaycast {
             int maxX = cell.getX() + 1;
             int maxY = cell.getY() + 1;
             int maxZ = cell.getZ() + 1;
-            if (hasCrowns(minX, minY, minZ, maxX, maxY, maxZ)) {
+            scanSections(minX, minY, minZ, maxX, maxY, maxZ);
+            if (windowHasCrowns || windowHasVines) {
                 if (tested == null) {
                     tested = new LongOpenHashSet();
                 }
-                for (int y = minY; y <= maxY; y++) {
-                    for (int z = minZ; z <= maxZ; z++) {
-                        for (int x = minX; x <= maxX; x++) {
-                            testAnchor(x, y, z);
+                if (windowHasCrowns) {
+                    for (int y = minY; y <= maxY; y++) {
+                        for (int z = minZ; z <= maxZ; z++) {
+                            for (int x = minX; x <= maxX; x++) {
+                                testAnchor(x, y, z);
+                            }
                         }
                     }
+                } else {
+                    // Only a vine's roots cross the selection boundary, directly down by at most 7/8.
+                    testAnchor(cell.getX(), cell.getY(), cell.getZ());
+                    testAnchor(cell.getX(), cell.getY() + 1, cell.getZ());
                 }
             }
             // A candidate discovered early in the adjacent-cell search can lie past later candidates.
@@ -139,7 +152,7 @@ public final class TopiaryRaycast {
             return traversedChunkLoaded;
         }
 
-        private boolean hasCrowns(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        private void scanSections(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
             int lowSectionX = ChunkSectionPos.getSectionCoord(minX);
             int lowSectionY = ChunkSectionPos.getSectionCoord(minY);
             int lowSectionZ = ChunkSectionPos.getSectionCoord(minZ);
@@ -152,15 +165,21 @@ public final class TopiaryRaycast {
                 windowMin = low;
                 windowMax = high;
                 windowHasCrowns = false;
+                windowHasVines = false;
                 for (int y = lowSectionY; y <= highSectionY; y++) {
                     for (int z = lowSectionZ; z <= highSectionZ; z++) {
                         for (int x = lowSectionX; x <= highSectionX; x++) {
-                            windowHasCrowns |= section(x, y, z) != null;
+                            if (section(x, y, z) != null) {
+                                if (vineSections != null && vineSections.contains(ChunkSectionPos.asLong(x, y, z))) {
+                                    windowHasVines = true;
+                                } else {
+                                    windowHasCrowns = true;
+                                }
+                            }
                         }
                     }
                 }
             }
-            return windowHasCrowns;
         }
 
         private ChunkSection section(int x, int y, int z) {
@@ -176,6 +195,12 @@ public final class TopiaryRaycast {
                     ChunkSection candidate = chunk.getSection(index);
                     if (!candidate.isEmpty() && candidate.hasAny(TopiaryRaycast::isOverhangingPlant)) {
                         section = candidate;
+                        if (!candidate.hasAny(TopiaryRaycast::hasWideOutline)) {
+                            if (vineSections == null) {
+                                vineSections = new LongOpenHashSet(4);
+                            }
+                            vineSections.add(key);
+                        }
                     }
                 }
             }

@@ -1,3 +1,15 @@
+# Botanikos 1.0.5
+
+## Added
+
+- White Wisteria joins the existing lilac variety in any direction. Mix the two colours across a pergola or stack horizontal runs to create overlapping tiers.
+
+## Changed
+
+- Darker leaves extend above and beyond the canopy. Four crossing planes give each flower cluster an eight-point profile from above.
+- Wisteria stems hug solid walls and bend away where a wall ends. The bark has more variation in grain and colour.
+- Stems reach down to meet layered ground and bottom slabs. Their roots can be selected there.
+
 # Botanikos 1.0.4
 
 ## Added

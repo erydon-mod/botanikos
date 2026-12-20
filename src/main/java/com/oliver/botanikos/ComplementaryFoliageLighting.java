@@ -15,7 +15,7 @@ public final class ComplementaryFoliageLighting {
         sprite("topiary_buxus"), sprite("topiary_buxus_sprig"),
         sprite("topiary_yew"), sprite("topiary_yew_sprig"),
         sprite("box_edging_repeat"), sprite("yew_hedge_repeat"),
-        sprite("wisteria_leaves"), sprite("wisteria_spray"), sprite("wisteria_flowers"),
+        sprite("wisteria_leaves"), sprite("wisteria_spray"), sprite("wisteria_flowers"), sprite("wisteria_flowers_white"),
         sprite("mowed_lawn_fronds"), sprite("mowed_lawn_blades"), sprite("mowed_lawn_blades_profile")
     );
     private static final String VERTEX_VARYING = "flat out vec2 midCoord;";

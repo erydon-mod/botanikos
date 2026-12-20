@@ -1,20 +1,20 @@
-# Botanikos 1.0.4
+# Botanikos 1.0.5
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
-Botanikos adds climbing wisteria, boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look for the animated **B** on the **Botanikos** Creative tab. All eleven items are also in **Natural Blocks**.
+Botanikos adds climbing wisteria, boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look for the animated **B** on the **Botanikos** Creative tab. All twelve items are also in **Natural Blocks**.
 
 If you use Mod Menu, select **Botanikos** and open its configuration screen. The Botanikos plaque appears above links to this guide and the issue tracker.
 
 ### Wisteria
 
-Build a flowering arch with one block, **Wisteria** (`botanikos:wisteria`).
+Use **Wisteria** (`botanikos:wisteria`) for lilac flowers or **White Wisteria** (`botanikos:white_wisteria`) for ivory flowers. Both colours join each other, so you can change colour halfway along a branch.
 
-1. Stack four blocks on either side of a path. The lower pieces twist together into woody stems. The tops flower.
-2. Join the tops with a horizontal row. Extend it around a corner or fill a wider area for a pergola. Next to a solid wall, the vine reaches towards it and leaves the wall side clear of hanging flowers.
+1. Stack four blocks on either side of a path. The lower pieces twist together into woody stems. The tops flower. Stems reach down to meet layered ground and bottom slabs.
+2. Join the tops with a horizontal row. Build another row alongside it for a wider pergola or directly above it for two flowering tiers. Stems follow solid walls and the flowers hang on the open sides.
 3. Right-click a piece with an empty hand to cycle between **Automatic**, **Stem** and **Flowering canopy**. Use Stem for a bare branch or Canopy to add flowers partway up an upright. Return it to Automatic to follow the surroundings again.
 
-Automatic pieces flower at the top of a stack and anywhere the vine branches sideways. Adding or removing a piece changes how its immediate neighbours connect. The vine checks six adjacent blocks and chooses from 32 variations by position, so a long row keeps its pattern when you reload it. You can walk through the stems and flowers.
+Automatic placement responds to the blocks you build. The vine never spreads on its own. Pieces flower at the top of a stack and wherever the vine branches sideways. Sprays of leaves reach across the joins, and longer clusters hang below the canopy. There are 32 variations chosen by position, so a long row keeps its pattern when you reload it. You can walk through the stems and flowers.
 
 ### Hedges
 
@@ -74,9 +74,9 @@ See the [release notes](CHANGELOG.md). To [report a problem](https://github.com/
 
 To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./gradlew build` on other platforms. The installable JAR is in `build/libs`.
 
-The build checks wisteria connections and mesh reuse, topiary meshes and selection outlines, lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat verifyWisteria` for a breakdown of the geometry used in six vine layouts. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
+The build checks wisteria connections and mesh reuse, topiary meshes and selection outlines, lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat verifyWisteria` for a breakdown of the geometry used in eight vine layouts. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
 
-Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server test uses a disposable Fabric GameTest world. It loads medium and large plants across a chunk boundary, then saves and reloads the converted plants. Its report is in `build/test-results/topiary-migration/result.xml`.
+Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server tests use a disposable Fabric GameTest world. They check that you can select a wisteria stem over a low layer and that medium and large topiary survive conversion and reloading across a chunk boundary. The report is in `build/test-results/topiary-migration/result.xml`.
 
 If a sync service locks the build folder, set `-PbotanikosBuildDir=<local output directory>` to keep generated files outside the synced repository.
 

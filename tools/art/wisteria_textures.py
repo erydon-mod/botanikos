@@ -1,6 +1,6 @@
-"""Paint the wisteria's repeating bark, canopy and two cutout atlases (Pillow)."""
+"""Paint the wisteria's repeating bark, canopy and cutout atlases (Pillow)."""
 
-from math import ceil, cos, floor, pi, sin, tau
+from math import ceil, cos, floor, hypot, pi, sin, tau
 from pathlib import Path
 from random import Random
 
@@ -8,13 +8,16 @@ from PIL import Image, ImageDraw
 
 
 TEXTURES = Path(__file__).resolve().parents[2] / "src/main/resources/assets/botanikos/textures/block"
-GREEN = [(12, 28, 20), (20, 43, 24), (32, 58, 28), (47, 76, 32), (63, 92, 37),
-         (83, 109, 44), (107, 130, 55), (137, 152, 74), (165, 172, 94)]
-WOOD = [(42, 34, 27), (62, 51, 40), (80, 70, 56), (100, 88, 71),
-        (122, 109, 87), (148, 131, 103)]
+GREEN = [(6, 17, 13), (10, 28, 17), (16, 40, 22), (23, 54, 26), (33, 67, 31),
+         (46, 83, 39), (65, 100, 47), (91, 117, 58), (123, 138, 79)]
+WOOD = [(31, 24, 20), (53, 44, 37), (77, 65, 54), (102, 90, 74),
+        (129, 115, 94), (159, 143, 117)]
 LILAC = [(44, 33, 70), (61, 45, 97), (84, 63, 127), (105, 83, 153),
          (129, 104, 175), (154, 126, 193), (179, 153, 210), (204, 182, 225),
          (225, 208, 236), (247, 236, 247)]
+PEARL = [(73, 86, 85), (98, 112, 112), (124, 141, 139), (151, 165, 167),
+         (178, 190, 190), (201, 209, 205), (222, 226, 217), (239, 240, 228),
+         (251, 249, 236), (255, 255, 249)]
 
 
 def ink(palette, tone):
@@ -24,19 +27,33 @@ def ink(palette, tone):
 
 
 def bark():
-    """Warp the ridges together, splitting some of them into finer striations."""
+    """Follow twisting grain around old branch scars. Wrap scars and grain at both seams."""
     tile = Image.new("RGB", (64, 64))
     rng = Random(9056)
+    knots = [(10, 17, 3.8, 6.4, 0.25), (44, 42, 3, 5, -0.3), (59, 3, 2, 3.7, 0.5)]
     for y in range(64):
         v = y * tau / 64
         for x in range(64):
             u = x * tau / 64
-            twist = u + 0.23 * sin(v + 0.8 * sin(u)) + 0.07 * sin(3 * v - u)
-            grain = 8 * twist + 0.55 * sin(5 * u + v) + rng.uniform(-0.28, 0.28)
-            value = 2.55 + 0.55 * sin(grain) - 1.1 * max(0, cos(grain)) ** 6
-            value += 0.36 * sin(18 * twist + 2 * sin(3 * v)) + 0.22 * sin(28 * twist)
-            value += 0.3 * sin(3 * twist - v) + rng.uniform(-0.52, 0.52)
-            tile.putpixel((x, y), ink(WOOD, value))
+            twist = u + 0.29 * sin(v + 0.85 * sin(u)) + 0.09 * sin(3 * v - u)
+            scar = 0
+            for cx, cy, width, height, lean in knots:
+                dy = (y - cy + 32) % 64 - 32
+                dx = (x - cx - lean * dy + 32) % 64 - 32
+                radius = hypot(dx / width, dy / height)
+                if radius < 1.8:
+                    twist -= dx * (1.8 - radius) ** 2 * 0.11
+                    scar = 0.9 * sin(11 * radius - 1.7) * (1.8 - radius)
+                    scar -= 2.2 * max(0, 1 - 2.7 * radius)
+            grain = 8 * twist + 0.8 * sin(5 * u + v) + rng.uniform(-0.31, 0.31)
+            # Deep, interrupted fissures beside raised strips of pale wood.
+            crack = max(0, cos(grain)) ** 7 * (1.25 + 0.86 * sin(3 * v + twist))
+            value = 2.65 + 0.68 * sin(grain) - crack + scar
+            value += 0.45 * sin(18 * twist + 2 * sin(3 * v)) + 0.22 * sin(28 * twist)
+            value += 0.5 * sin(3 * twist - v) + rng.uniform(-0.53, 0.53)
+            warmth = 0.65 * sin(4 * twist + 2 * v) + 0.35 * cos(7 * twist - v)
+            r, g, b = ink(WOOD, value)
+            tile.putpixel((x, y), (round(r + 10 * warmth), g, round(b - 10 * warmth)))
     return tile
 
 
@@ -107,7 +124,7 @@ def spray(draw, index):
     shoot(draw, rng, (32, 1), arc * -0.012, arc, 44, 21, 5 + index % 2, 3.95 + 0.18 * index)
 
 
-def flowers(draw, index):
+def flowers(draw, index, palette=LILAC):
     """One pendent raceme on a narrow card. Coordinates are in 24 by 64 units."""
     rng = Random(3984 + index)
     offset = (0.1, -0.58, 0.25, -0.31)[index]
@@ -119,7 +136,7 @@ def flowers(draw, index):
     def axis(t):
         return lean * t + 0.7 * sin(pi * t * 1.8) * (-1 if index % 2 else 1), 1 + 58 * t
 
-    stem = ink(GREEN, 3.4)
+    stem = (53, 82, 34)
     draw.line([xy(*axis(i / 20)) for i in range(21)], stem, width=2)
     blossoms = []
     count = (35, 30, 38, 33)[index]
@@ -140,7 +157,7 @@ def flowers(draw, index):
 
         def petal(points, light):
             polygon = [xy(x + size * (u + side * v * 0.18), y + size * v) for u, v in points]
-            draw.polygon(polygon, ink(LILAC, tone + light))
+            draw.polygon(polygon, ink(palette, tone + light))
 
         # Keel, paired wings, broad upright standard and a pale eye.
         petal([(-1.5, 0), (1.6, 0.2), (1.2, 3.4), (-0.1, 5.2), (-1.4, 3.6)], -1.5)
@@ -166,5 +183,6 @@ def atlas(painter):
 
 if __name__ == "__main__":
     for name, image in (("bark", bark()), ("leaves", leaves()),
-                        ("spray", atlas(spray)), ("flowers", atlas(flowers))):
+                        ("spray", atlas(spray)), ("flowers", atlas(flowers)),
+                        ("flowers_white", atlas(lambda draw, i: flowers(draw, i, PEARL)))):
         image.save(TEXTURES / f"wisteria_{name}.png")

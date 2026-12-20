@@ -1,8 +1,8 @@
 package com.oliver.botanikos;
 
+import com.google.common.cache.CacheBuilder;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ShapeContext;
@@ -45,7 +45,8 @@ final class WisteriaBlock extends Block {
     private static final Direction[] DIRECTIONS = {
         Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.UP, Direction.DOWN
     };
-    private static final Map<Integer, VoxelShape> OUTLINES = new ConcurrentHashMap<>();
+    private static final Map<Layout, VoxelShape> OUTLINES =
+        CacheBuilder.newBuilder().maximumSize(192).<Layout, VoxelShape>build().asMap();
 
     WisteriaBlock(Settings settings) {
         super(settings);
@@ -57,17 +58,24 @@ final class WisteriaBlock extends Block {
         builder.add(GROWTH);
     }
 
-    // Look only one cell away. This also works after a paste that suppresses neighbour updates.
+    // Only inspect the immediate neighbourhood, even after a large paste with updates disabled.
     static Layout survey(BlockState state, BlockView world, BlockPos pos) {
-        int links = 0, solid = 0;
+        int links = 0, solid = 0, layers = 8;
         BlockPos.Mutable cursor = new BlockPos.Mutable();
         for (int i = 0; i < DIRECTIONS.length; i++) {
             Direction direction = DIRECTIONS[i];
-            BlockState neighbor = world.getBlockState(cursor.set(pos, direction));
-            if (neighbor.isOf(state.getBlock())) {
+            BlockState neighbor = PlantingSurface.outlineNeighbor(world, cursor.set(pos, direction));
+            if (neighbor.getBlock() instanceof WisteriaBlock) {
                 links |= 1 << i;
-            } else if (!neighbor.isAir() && neighbor.isSideSolidFullSquare(world, cursor, direction.getOpposite())) {
-                solid |= 1 << i;
+            } else if (!neighbor.isAir()) {
+                boolean ground = direction == Direction.DOWN;
+                if (ground) {
+                    layers = PlantingSurface.layersAt(world, cursor, neighbor);
+                }
+                if ((ground && (layers != 8 || LawnSlope.isFullWidthLayer(world, cursor, neighbor)))
+                    || neighbor.isSideSolidFullSquare(world, cursor, direction.getOpposite())) {
+                    solid |= 1 << i;
+                }
             }
         }
         boolean canopy = switch (state.get(GROWTH)) {
@@ -75,35 +83,63 @@ final class WisteriaBlock extends Block {
             case STEM -> false;
             case CANOPY -> true;
         };
-        return new Layout(links, solid, canopy);
+        int walls = solid & WisteriaMesh.SIDES;
+        int bottom = (links & WisteriaMesh.DOWN) == 0 ? walls : sharedWalls(world, pos, cursor, walls, -1);
+        int top = (links & WisteriaMesh.UP) == 0 ? walls : sharedWalls(world, pos, cursor, walls, 1);
+        return new Layout(links, solid, canopy, bottom, top, layers);
     }
 
-    record Layout(int links, int solid, boolean canopy) {
-        int outlineKey() {
-            int arms = (links | solid) & (WisteriaMesh.SIDES | WisteriaMesh.UP);
-            return arms | (WisteriaMesh.rooted(links, solid) ? WisteriaMesh.DOWN : 0) | (canopy ? 64 : 0);
+    // The two halves of a stem bend towards a wall only if it continues across their joint.
+    private static int sharedWalls(BlockView world, BlockPos pos, BlockPos.Mutable cursor, int walls, int dy) {
+        int shared = 0;
+        for (int bits = walls; bits != 0; bits &= bits - 1) {
+            int i = Integer.numberOfTrailingZeros(bits);
+            Direction side = DIRECTIONS[i];
+            cursor.set(pos, side).move(0, dy, 0);
+            if (PlantingSurface.outlineNeighbor(world, cursor).isSideSolidFullSquare(world, cursor, side.getOpposite())) {
+                shared |= 1 << i;
+            }
+        }
+        return shared;
+    }
+
+    record Layout(int links, int solid, boolean canopy, int bottomWall, int topWall, int layers) {
+        Layout(int links, int solid, boolean canopy) {
+            this(links, solid, canopy, solid & WisteriaMesh.SIDES, solid & WisteriaMesh.SIDES, 8);
         }
     }
 
     @Override
     public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-        int key = survey(state, world, pos).outlineKey();
+        Layout key = survey(state, world, pos);
         return OUTLINES.computeIfAbsent(key, WisteriaBlock::outline);
     }
 
-    private static VoxelShape outline(int key) {
-        boolean canopy = (key & 64) != 0;
+    private static VoxelShape outline(Layout layout) {
+        int key = layout.links | layout.solid;
+        boolean canopy = layout.canopy;
+        var offset = WisteriaMesh.wallOffset(layout.solid);
+        double x = Math.round(8 + 16 * offset.x()), z = Math.round(8 + 16 * offset.z());
         VoxelShape shape = canopy ? createCuboidShape(1, 5, 1, 15, 15.5, 15)
-            : createCuboidShape(5, 10, 5, 11, 14, 11);
-        if ((key & WisteriaMesh.DOWN) != 0) {
-            shape = VoxelShapes.union(shape, createCuboidShape(5, 0, 5, 11, 12, 11));
+            : createCuboidShape(x - 3, 10, z - 3, x + 3, 14, z + 3);
+        if (WisteriaMesh.rooted(layout.links, layout.solid)) {
+            var foot = WisteriaMesh.wallOffset(layout.bottomWall);
+            shape = VoxelShapes.union(shape, createCuboidShape(x - 3, 4, z - 3, x + 3, 12, z + 3),
+                joint(x, z, foot, (layout.layers - 8) * 2, 5));
         }
         if ((key & WisteriaMesh.UP) != 0) {
-            shape = VoxelShapes.union(shape, createCuboidShape(5, 12, 5, 11, 16, 11));
+            shape = VoxelShapes.union(shape, joint(x, z, WisteriaMesh.wallOffset(layout.topWall), 12, 16));
         }
         double min = canopy ? 2 : 6, max = 16 - min;
         for (int i = 0; i < 4; i++) {
-            if ((key & (1 << i)) != 0) {
+            if ((layout.solid & 1 << i) != 0) {
+                shape = VoxelShapes.union(shape, switch (DIRECTIONS[i]) {
+                    case NORTH -> createCuboidShape(x - 2, 10, 0, x + 2, 14, z);
+                    case EAST -> createCuboidShape(x, 10, z - 2, 16, 14, z + 2);
+                    case SOUTH -> createCuboidShape(x - 2, 10, z, x + 2, 14, 16);
+                    default -> createCuboidShape(0, 10, z - 2, x, 14, z + 2);
+                });
+            } else if ((layout.links & 1 << i) != 0) {
                 shape = VoxelShapes.union(shape, switch (DIRECTIONS[i]) {
                     case NORTH -> createCuboidShape(min, 10, 0, max, 14, 8);
                     case EAST -> createCuboidShape(8, 10, min, 16, 14, max);
@@ -113,6 +149,12 @@ final class WisteriaBlock extends Block {
             }
         }
         return shape;
+    }
+
+    private static VoxelShape joint(double x, double z, TopiaryMesh.Vec offset, double base, double top) {
+        double endX = Math.round(8 + offset.x() * 16), endZ = Math.round(8 + offset.z() * 16);
+        return createCuboidShape(Math.min(x, endX) - 3, base, Math.min(z, endZ) - 3,
+            Math.max(x, endX) + 3, top, Math.max(z, endZ) + 3);
     }
 
     @Override

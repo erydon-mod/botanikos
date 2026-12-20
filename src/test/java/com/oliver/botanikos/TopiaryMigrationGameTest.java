@@ -13,9 +13,13 @@ import net.minecraft.state.property.Properties;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockBox;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.chunk.ChunkStatus;
 
 /** The old medium and large IDs stored each part in a separate block, even across chunk borders. */
@@ -57,6 +61,26 @@ public final class TopiaryMigrationGameTest {
                 test.assertTrue(actual == expected, pos + " expected " + expected + " but found " + actual);
             }
         }
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void selectWisteriaRoot(TestContext test) {
+        var world = test.getWorld();
+        BlockPos anchor = test.getAbsolutePos(new BlockPos(2, 3, 2));
+        world.setBlockState(anchor.down(), Botanikos.MOWED_LAWN_LAYER.getDefaultState()
+            .with(Properties.LAYERS, 1), FLAGS);
+        world.setBlockState(anchor, Botanikos.WHITE_WISTERIA.getDefaultState(), FLAGS);
+        world.setBlockState(anchor.up(), Botanikos.WISTERIA.getDefaultState(), FLAGS);
+        // The whole ray runs below the planting cell. The visible stem still belongs to the white block.
+        Vec3d centre = Vec3d.ofCenter(anchor.down());
+        Vec3d start = centre.add(-1, 0, 0), end = centre.add(1, 0, 0);
+        var miss = BlockHitResult.createMissed(end, Direction.WEST, anchor.down().east());
+        var hit = TopiaryRaycast.findCloser(world, start, end, miss);
+        test.assertTrue(hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(anchor),
+            "Wisteria root was not selectable below its planting cell");
+        var closer = new BlockHitResult(start.add(.25, 0, 0), Direction.WEST, anchor.down().west(), false);
+        test.assertTrue(TopiaryRaycast.findCloser(world, start, end, closer) == closer, "Ignored nearer block");
+        test.complete();
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE, tickLimit = 1200)

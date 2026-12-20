@@ -6,7 +6,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.client.item.TooltipContext;
 import net.minecraft.item.ItemPlacementContext;
@@ -21,12 +20,10 @@ import net.minecraft.util.BlockMirror;
 import net.minecraft.util.BlockRotation;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkSectionPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.util.shape.VoxelShapes;
 import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
 import net.minecraft.world.WorldAccess;
 
 final class BoxEdgingBlock extends Block {
@@ -101,7 +98,7 @@ final class BoxEdgingBlock extends Block {
             return SHORT_SHAPES[layers][nativeProfile];
         }
         BlockPos belowPos = pos.down();
-        BlockState below = outlineNeighbor(world, belowPos);
+        BlockState below = PlantingSurface.outlineNeighbor(world, belowPos);
         int belowMask = below.isOf(this) ? connectionMask(below) : -1;
         int belowShorter = belowMask < 0 ? 0 : shorterNeighbors(world, belowPos, belowMask);
         int profile = BoxEdgingFootprint.stepProfile(nativeProfile, belowMask, belowShorter);
@@ -118,23 +115,13 @@ final class BoxEdgingBlock extends Block {
         for (int i = 0; i < SIDES.length; i++) {
             int bit = 1 << i;
             if ((mask & bit) != 0) {
-                BlockState neighbor = outlineNeighbor(world, pos.offset(SIDES[i]));
+                BlockState neighbor = PlantingSurface.outlineNeighbor(world, pos.offset(SIDES[i]));
                 if (neighbor.isOf(this) && !neighbor.get(TALL)) {
                     shorter |= bit;
                 }
             }
         }
         return shorter;
-    }
-
-    private static BlockState outlineNeighbor(BlockView world, BlockPos pos) {
-        if (world instanceof World level) {
-            var chunk = level.getChunkManager().getWorldChunk(ChunkSectionPos.getSectionCoord(pos.getX()),
-                ChunkSectionPos.getSectionCoord(pos.getZ()));
-            // Looking at a saved hedge with stale connections must not load the next chunk.
-            return chunk == null ? Blocks.AIR.getDefaultState() : chunk.getBlockState(pos);
-        }
-        return world.getBlockState(pos);
     }
 
     @Override

@@ -9,6 +9,7 @@
   "block.botanikos.box_edging": "Boxwood Hedge",
   "block.botanikos.yew_hedge": "Yew Hedge",
   "block.botanikos.wisteria": "Wisteria",
+  "block.botanikos.white_wisteria": "White Wisteria",
   "tooltip.botanikos.wisteria": "Stack for climbing stems. Build sideways for trailing flowers.",
   "tooltip.botanikos.wisteria.train": "Right-click with an empty hand to cycle automatic, stem and canopy.",
   "message.botanikos.wisteria.auto": "Wisteria · Automatic",

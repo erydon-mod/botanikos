@@ -24,7 +24,7 @@ The seven files below live in `assets/botanikos/textures/block`. The first lawn 
 
 ## Wisteria
 
-[The wisteria artwork script](tools/art/wisteria_textures.py) draws the original bark and canopy tiles, four leaf sprays and four hanging flower clusters using seeded Python and Pillow routines. The sprays and flowers each use a two-by-two sheet of 64-pixel cutouts.
+[The wisteria artwork script](tools/art/wisteria_textures.py) draws the original bark and canopy tiles, four leaf sprays and four hanging flower clusters in both lilac and ivory using seeded Python and Pillow routines. The spray sheet and both flower sheets use two-by-two grids of 64-pixel cutouts.
 
 ## Botanikos emblem and name plaque
 

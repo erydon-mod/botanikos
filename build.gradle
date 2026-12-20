@@ -187,7 +187,7 @@ def cleanTestWorld = tasks.register('cleanTopiaryTestWorld') {
 tasks.register('verifyTopiaryMigration', JavaExec) {
     group = 'verification'
     finalizedBy cleanTestWorld
-    description = 'Save and reload old topiary across two chunks on an isolated Fabric GameTest server.'
+    description = 'Check layered wisteria selection and migrate old topiary on an isolated Fabric GameTest server.'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
     classpath = sourceSets.test.runtimeClasspath + files('src/gametest/resources')
     mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotServer'
@@ -208,8 +208,9 @@ tasks.register('verifyTopiaryMigration', JavaExec) {
     }
     doLast {
         def cases = new XmlSlurper().parse(report.get().asFile).depthFirst().findAll { it.name() == 'testcase' }
-        if (cases.size() != 1 || !cases[0].@name.text().endsWith('.migrateacrosschunks')
-                || cases[0].failure.size() || cases[0].error.size() || cases[0].skipped.size()) {
+        def expected = ['migrateacrosschunks', 'selectwisteriaroot']
+        if (cases.collect { it.@name.text().tokenize('.').last() }.sort() != expected
+                || cases.any { it.failure.size() || it.error.size() || it.skipped.size() }) {
             throw new GradleException("Unexpected result in ${report.get().asFile}")
         }
     }
