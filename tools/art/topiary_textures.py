@@ -11,8 +11,8 @@ TEXTURES = Path(__file__).resolve().parents[2] / "src/main/resources/assets/bota
 
 # Colours run from the interior of a clipped shoot to the waxy new growth.
 PALETTES = {
-    "buxus": [(11, 24, 17), (16, 33, 22), (23, 44, 26), (30, 56, 33),
-              (43, 69, 39), (59, 87, 47), (82, 109, 59), (110, 134, 80)],
+    "buxus": [(8, 18, 12), (12, 26, 16), (17, 36, 21), (23, 46, 26),
+              (31, 57, 31), (42, 69, 37), (54, 80, 43), (68, 91, 51)],
     "yew": [(13, 22, 19), (20, 32, 24), (29, 44, 30), (38, 56, 35),
             (51, 70, 42), (67, 86, 52), (88, 102, 66)],
 }
@@ -32,24 +32,28 @@ def point(x, y, angle, distance):
 
 
 def box_leaf(draw, origin, angle, length, width, tone):
-    """An obovate leaf with a blunt tip, a fine rim and a narrow waxy reflection."""
+    """Separate neighbouring blades with a small cast shadow, not pale flecks."""
     x, y = origin
     ux, uy = cos(angle), sin(angle)
+    blade = []
     for py in range(floor(y - length), ceil(y + length) + 1):
         for px in range(floor(x - length), ceil(x + length) + 1):
             dx, dy = px + 0.5 - x, py + 0.5 - y
             along = (dx * ux + dy * uy) / length
             across = (-dx * uy + dy * ux) / width
-            bulge = max(0.4, 0.60 + 0.65 * along)
-            edge = abs(2 * along - 1) ** 2.65 + (across / bulge) ** 2
+            bulge = max(0.4, 0.55 + 0.75 * along)
+            edge = abs(2 * along - 1) ** 2.9 + (across / bulge) ** 2
             if edge > 1:
                 continue
-            value = tone + (0.45 if across < 0 else -0.25)
-            if edge > 0.82 or along < 0.17:
-                value -= 0.95
-            elif -0.70 < across < -0.16 and 0.48 < along < 0.80:
-                value += 0.95
-            draw.point((px, py), colour("buxus", value))
+            value = tone + (0.44 if across < 0 else -0.24)
+            if along < 0.16 or edge > 0.90:
+                value -= 0.65
+            elif abs(across) < 0.19 and 0.2 < along < 0.78:
+                value = tone + 0.90
+            blade.append(((px, py), colour("buxus", value)))
+            draw.point((px, py + 1), colour("buxus", tone - 2.25))
+    for pixel, ink in blade:
+        draw.point(pixel, ink)
 
 
 def box_pair(draw, rng, x, y, axis, opening, length, tone):
@@ -60,7 +64,7 @@ def box_pair(draw, rng, x, y, axis, opening, length, tone):
         base = point(x, y, heading, 0.68)
         reach = length * rng.uniform(0.88, 1.08)
         width = reach * rng.uniform(0.29, 0.36)
-        value = tone + rng.uniform(-0.5, 0.45)
+        value = tone + rng.uniform(-0.16, 0.16)
         draw.line(((x, y), base), fill=colour("buxus", value - 1.1))
         box_leaf(draw, base, heading, reach, width, value)
 
@@ -120,7 +124,7 @@ def foliage(species, rng, blocks=1):
     if species == "buxus":
         # Each shoot has bare space around its opposite leaf pairs. This is
         # where the player sees the next shoot farther inside the shrub.
-        for grid, reach, tone in [(8, 3.90, 2.7), (9, 4.45, 3.85)]:
+        for grid, reach, tone in [(8, 3.90, 3.10), (8, 4.55, 4.15)]:
             for x, y in centres(rng, grid * blocks, pixels):
                 sprite = Image.new("RGBA", (32, 32))
                 draw = ImageDraw.Draw(sprite)
@@ -128,9 +132,9 @@ def foliage(species, rng, blocks=1):
                 base = point(16, 16, axis, -1.55)
                 tip = point(16, 16, axis, 1.55)
                 draw.line((base, tip), fill=colour("buxus", tone - 1.5))
-                box_pair(draw, rng, *base, axis, 1.38, reach, tone + rng.uniform(-0.45, 0.4))
+                box_pair(draw, rng, *base, axis, 1.38, reach, tone + rng.uniform(-0.16, 0.16))
                 box_pair(draw, rng, *tip, axis + rng.uniform(-0.40, 0.40), 0.98, reach * 0.86,
-                         tone + rng.uniform(0.2, 0.95))
+                         tone + rng.uniform(0.12, 0.36))
                 repeat_stamp(tile, sprite, x, y)
     else:
         for grid, length, pairs, needle, tone in [(4, 12, 5, 4.8, 2.65), (6, 14, 6, 5.6, 3.65)]:
@@ -164,8 +168,8 @@ def outer_box_leaf(patch):
     # The square sprite is mapped onto a card about half as wide as it is long.
     blade = Image.new("RGBA", (16, 20))
     draw = ImageDraw.Draw(blade)
-    bend, light_side, tone = [(0.95, -1, 4.7), (-0.85, 1, 3.85),
-                              (0.50, 1, 5.05), (-1.10, -1, 4.25)][patch]
+    bend, light_side, tone = [(0.95, -1, 4.86), (-0.85, 1, 4.60),
+                              (0.50, 1, 5.00), (-1.10, -1, 4.74)][patch]
     draw.line((8, 18, 8, 15), fill=colour("buxus", tone - 1.3))
     for y in range(1, 18):
         along = (17.2 - y) / 16.5
@@ -176,13 +180,13 @@ def outer_box_leaf(patch):
             if abs(across) > 1 or (patch % 2 == 0 and along > 0.95 and abs(x - spine) < 0.8):
                 continue
             lit = across * light_side
-            value = tone + 0.24 * along + (0.34 if lit > 0 else -0.56)
-            if abs(across) > 0.80:
-                value -= 0.95
-            if 0.26 < lit < 0.70 and 0.48 < along < 0.81:
-                value += 1.0
-            if abs(x - spine) < 0.58 and 0.12 < along < 0.67:
-                value = tone + 0.62
+            value = tone + 0.28 * along + (0.44 if lit > 0 else -0.36)
+            if abs(across) > 0.79 or along < 0.10 or along > 0.94:
+                value = tone - 2.17
+            elif abs(x - spine) < 0.68 and 0.12 < along < 0.79:
+                value = tone + 1.33
+            elif 0.29 < lit < 0.61 and 0.5 < along < 0.76:
+                value += 0.42
             draw.point((x, y), fill=colour("buxus", value))
     return blade
 
