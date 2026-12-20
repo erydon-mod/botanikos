@@ -1,3 +1,13 @@
+# Botanikos 1.0.3
+
+## Added
+
+- Plant Buxus or yew beehives and cones. Both curve in at the base, and the cone has a rounded tip. Right-click with the matching item to cycle through three heights.
+
+## Changed
+
+- Boxwood hedges and topiary now have darker, more even greens. Fine shadows and clearer veins help individual leaves stand out.
+
 # Botanikos 1.0.2
 
 ## Fixed

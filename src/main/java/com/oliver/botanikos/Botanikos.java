@@ -40,8 +40,12 @@ public final class Botanikos implements ModInitializer {
             registerBlockItem(MOWED_LAWN_LAYER_ID, MOWED_LAWN_LAYER),
             registerHedge(BOX_EDGING_ID, BOX_EDGING),
             registerHedge(YEW_HEDGE_ID, YEW_HEDGE),
-            registerTopiary("topiary_ball_buxus", MapColor.GREEN),
-            registerTopiary("topiary_ball_yew", MapColor.DARK_GREEN));
+            registerTopiary(TopiaryForm.BALL, "buxus", MapColor.GREEN),
+            registerTopiary(TopiaryForm.BALL, "yew", MapColor.DARK_GREEN),
+            registerTopiary(TopiaryForm.BEEHIVE, "buxus", MapColor.GREEN),
+            registerTopiary(TopiaryForm.BEEHIVE, "yew", MapColor.DARK_GREEN),
+            registerTopiary(TopiaryForm.CONE, "buxus", MapColor.GREEN),
+            registerTopiary(TopiaryForm.CONE, "yew", MapColor.DARK_GREEN));
 
         Item emblem = Registry.register(Registries.ITEM, new Identifier("botanikos", "emblem"),
             new Item(new Item.Settings()));
@@ -81,13 +85,16 @@ public final class Botanikos implements ModInitializer {
             .nonOpaque().noCollision().sounds(BlockSoundGroup.AZALEA_LEAVES).pistonBehavior(PistonBehavior.BLOCK);
     }
 
-    private static Item registerTopiary(String name, MapColor color) {
-        TopiaryBlock block = new TopiaryBlock(topiarySettings(color));
+    private static Item registerTopiary(TopiaryForm form, String species, MapColor color) {
+        String name = form.blockPath(species);
+        TopiaryBlock block = new TopiaryBlock(topiarySettings(color), form);
         Identifier id = new Identifier("botanikos", name);
         Registry.register(Registries.BLOCK, id, block);
         Item item = Registry.register(Registries.ITEM, id, new TopiaryBlockItem(block, new Item.Settings()));
-        registerLegacyTopiary(name + "_medium", new TopiaryBlock.Medium(topiarySettings(color), block));
-        registerLegacyTopiary(name + "_large", new TopiaryBlock.Large(topiarySettings(color), block));
+        if (form == TopiaryForm.BALL) {
+            registerLegacyTopiary(name + "_medium", new TopiaryBlock.Medium(topiarySettings(color), block));
+            registerLegacyTopiary(name + "_large", new TopiaryBlock.Large(topiarySettings(color), block));
+        }
         return item;
     }
 

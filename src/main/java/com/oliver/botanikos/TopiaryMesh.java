@@ -10,7 +10,8 @@ import java.util.concurrent.ConcurrentHashMap;
 final class TopiaryMesh {
     private static final float GOLDEN_ANGLE = (float) (Math.PI * (3.0 - Math.sqrt(5.0)));
     private static final float FULL_TURN = (float) (2.0 * Math.PI);
-    private static final Map<Integer, List<List<Face>>> OUTER_SHELLS_AND_STEMS = new ConcurrentHashMap<>();
+    private record Shape(TopiaryForm form, int size) {}
+    private static final Map<Shape, List<List<Face>>> OUTER_SHELLS_AND_STEMS = new ConcurrentHashMap<>();
 
     enum Species { BUXUS, YEW }
 
@@ -36,13 +37,14 @@ final class TopiaryMesh {
     private TopiaryMesh() {
     }
 
-    static List<List<Face>> build(int size, Species species) {
-        List<List<Face>> exterior = OUTER_SHELLS_AND_STEMS.computeIfAbsent(size, TopiaryMesh::buildExterior);
+    static List<List<Face>> build(int size, Species species, TopiaryForm form) {
+        Shape shape = new Shape(form, size);
+        List<List<Face>> exterior = OUTER_SHELLS_AND_STEMS.computeIfAbsent(shape, TopiaryMesh::buildExterior);
         List<List<Face>> parts = new ArrayList<>(exterior.size());
         for (List<Face> part : exterior) {
             parts.add(new ArrayList<>(part));
         }
-        Crown crown = Crown.forSize(size);
+        Crown crown = Crown.forShape(shape);
         addInnerShells(parts, size, crown, species);
         switch (species) {
             case BUXUS -> addBuxusLeaves(parts, size, crown);
@@ -51,17 +53,14 @@ final class TopiaryMesh {
         return parts.stream().map(List::copyOf).toList();
     }
 
-    private static List<List<Face>> buildExterior(int size) {
+    private static List<List<Face>> buildExterior(Shape shape) {
+        int size = shape.size;
         List<List<Face>> parts = new ArrayList<>(size * size * size);
         for (int part = 0; part < size * size * size; part++) {
             parts.add(new ArrayList<>());
         }
-        Crown crown = Crown.forSize(size);
-        for (int axis = 0; axis < 3; axis++) {
-            for (int side : new int[]{-1, 1}) {
-                addShell(parts, size, crown, 4 * size + 4, axis, side, Surface.OUTER, 0);
-            }
-        }
+        Crown crown = Crown.forShape(shape);
+        addShell(parts, size, crown, 4 * size + 4, Surface.OUTER, 0);
         addStem(parts, size, crown);
         return parts.stream().map(List::copyOf).toList();
     }
@@ -70,20 +69,72 @@ final class TopiaryMesh {
         boolean denseBox = species == Species.BUXUS;
         float middleInset = denseBox ? Math.min(0.059f, crown.radius * 0.117f) : Math.min(0.086f, crown.radius * 0.178f);
         float deepInset = denseBox ? Math.min(0.126f, crown.radius * 0.229f) : Math.min(0.181f, crown.radius * 0.34f);
+        // Keep a backing layer immediately behind the narrow shoulders and the turned-under rim.
+        float spacing = crown.form == TopiaryForm.BALL ? 1.0f : denseBox ? 0.70f : 0.40f;
         int middleDetail = denseBox ? Math.min(8, 2 * size + 4) : 2 * size + 4;
-        for (int axis = 0; axis < 3; axis++) {
-            for (int side : new int[]{-1, 1}) {
-                addShell(parts, size, crown, middleDetail, axis, side, Surface.MIDDLE, middleInset);
-                addShell(parts, size, crown, Math.max(4, 2 * size), axis, side, Surface.DEEP, deepInset);
-                if (size > 1) {
-                    float innerInset = deepInset + (denseBox ? 0.097f : 0.116f);
-                    addShell(parts, size, crown, 4, axis, side, Surface.INNER, innerInset);
-                }
-            }
+        addShell(parts, size, crown, middleDetail, Surface.MIDDLE, middleInset * spacing);
+        addShell(parts, size, crown, Math.max(4, 2 * size), Surface.DEEP, deepInset * spacing);
+        if (size > 1 || (!denseBox && crown.form != TopiaryForm.BALL)) {
+            float innerInset = deepInset + (denseBox ? 0.097f : 0.116f);
+            addShell(parts, size, crown, 4, Surface.INNER, innerInset * spacing);
         }
     }
 
     private static void addShell(List<List<Face>> parts, int size, Crown crown,
+                                 int detail, Surface surface, float inset) {
+        if (crown.form == TopiaryForm.BALL) {
+            for (int axis = 0; axis < 3; axis++) {
+                addBallPanel(parts, size, crown, detail, axis, -1, surface, inset);
+                addBallPanel(parts, size, crown, detail, axis, 1, surface, inset);
+            }
+        } else {
+            addRevolvedShell(parts, size, crown, detail, surface, inset);
+        }
+    }
+
+    private static void addRevolvedShell(List<List<Face>> parts, int size, Crown crown,
+                                          int detail, Surface surface, float inset) {
+        int sectors = 2 * detail + 8;
+        int rows = detail + (surface == Surface.OUTER ? 8 : 4);
+        float bottom = crown.clearance + inset;
+        float height = 2 * (crown.verticalRadius - inset);
+        Vertex foot = new Vertex(new Vec(crown.center, bottom, crown.center), 0, 0, 0.765f * surface.light);
+        Vertex tip = new Vertex(new Vec(crown.center, bottom + height, crown.center), 0, 0, 0.975f * surface.light);
+        Vertex[] previous = null;
+        for (int row = 0; row < rows; row++) {
+            // Concentrate rings around the rounded foot and cap, leaving the long sides economical.
+            float h = (float) (0.5 - 0.5 * Math.cos(Math.PI * row / rows));
+            float radius = (crown.radius - inset) * crown.form.profile(h);
+            Vertex[] ring = new Vertex[sectors];
+            for (int i = 0; i < sectors; i++) {
+                float angle = FULL_TURN * i / sectors;
+                Vec ray = new Vec((float) Math.cos(angle), 0, (float) Math.sin(angle));
+                Vec point = ray.scale(radius).offset(crown.center, bottom + height * h, crown.center);
+                ring[i] = new Vertex(point, 0, 0, tone(crown.normal(ray, h)) * surface.light);
+            }
+            for (int i = 0; i < sectors; i++) {
+                int j = (i + 1) % sectors;
+                if (previous == null) {
+                    split(parts, size, List.of(foot, ring[i], ring[j]), 1, surface);
+                } else {
+                    // Project onto the best facing plane to retain the 64-pixel leaf scale.
+                    Vec normal = ring[i].position.minus(previous[i].position)
+                        .cross(previous[j].position.minus(previous[i].position));
+                    float x = Math.abs(normal.x), y = Math.abs(normal.y), z = Math.abs(normal.z);
+                    int axis = y >= x && y >= z ? 1 : x >= z ? 0 : 2;
+                    // Mirror opposing sides so the cutouts don't line up down a garden avenue.
+                    int projection = normal.component(axis) < 0 ? axis + 3 : axis;
+                    split(parts, size, List.of(previous[i], ring[i], ring[j], previous[j]), projection, surface);
+                }
+                if (row == rows - 1) {
+                    split(parts, size, List.of(ring[i], tip, ring[j]), 1, surface);
+                }
+            }
+            previous = ring;
+        }
+    }
+
+    private static void addBallPanel(List<List<Face>> parts, int size, Crown crown,
                                  int divisions, int axis, int side, Surface surface, float inset) {
         Vertex[][] points = new Vertex[divisions + 1][divisions + 1];
         for (int row = 0; row <= divisions; row++) {
@@ -121,40 +172,47 @@ final class TopiaryMesh {
     }
 
     private static void addYewSprigs(List<List<Face>> parts, int size, Crown crown) {
-        int count = Math.round(4 * (float) Math.PI * crown.radius * crown.radius * 27.0f);
+        Scatter scatter = new Scatter(crown);
+        int count = Math.round(scatter.area() * 27.0f);
         Random random = new Random(0xB027C2C5L + size);
         for (int index = 0; index < count; index++) {
-            Vec outward = scatterDirection(index, count, random);
+            Shoot site = scatter.at(index, count, random);
+            Vec outward = site.normal;
             Vec across = new Vec(-outward.z, 0, outward.x).normalized();
             Vec uphill = across.cross(outward);
+            float trim = 1;
+            if (crown.form != TopiaryForm.BALL) {
+                float h = Math.abs(site.position.y - crown.verticalCenter) / crown.verticalRadius;
+                trim = Math.min(1, 0.55f + crown.radius) * (1 - 0.42f * h * h);
+            }
             float tilt = (random.nextFloat() - 0.5f) * 0.85f;
             Vec spread = across.scale((float) Math.cos(tilt)).plus(uphill.scale((float) Math.sin(tilt)))
-                .scale(0.10f + 0.021f * random.nextFloat());
-            Vec root = crown.point(outward, 0.019f);
-            float reach = 0.18f + 0.032f * random.nextFloat();
-            Vec tipDirection = outward.plus(uphill.scale(reach / crown.radius)).normalized();
-            Vec tip = crown.point(tipDirection, -0.043f - 0.022f * random.nextFloat());
+                .scale((0.10f + 0.021f * random.nextFloat()) * trim);
+            Vec root = site.position.minus(outward.scale(0.019f));
+            float reach = (0.18f + 0.032f * random.nextFloat()) * trim;
+            Vec tip = site.tip(crown, uphill, reach, (0.043f + 0.022f * random.nextFloat()) * trim);
             addFoliageCard(parts, size, crown, root, tip, spread, random.nextInt(4), tone(outward));
         }
     }
 
     private static void addBuxusLeaves(List<List<Face>> parts, int size, Crown crown) {
-        int pairs = Math.round(4 * (float) Math.PI * crown.radius * crown.radius * 31.0f);
+        Scatter scatter = new Scatter(crown);
+        int pairs = Math.round(scatter.area() * 31.0f);
         Random random = new Random(0xB017B0A5L + size);
         for (int index = 0; index < pairs; index++) {
-            Vec outward = scatterDirection(index, pairs, random);
+            Shoot site = scatter.at(index, pairs, random);
+            Vec outward = site.normal;
             Vec across = new Vec(-outward.z, 0, outward.x).normalized();
             Vec uphill = across.cross(outward);
             float spin = random.nextFloat() * FULL_TURN;
             Vec pairAxis = across.scale((float) Math.cos(spin)).plus(uphill.scale((float) Math.sin(spin)));
             Vec shoot = outward.cross(pairAxis);
-            Vec socket = crown.point(outward, 0.012f);
+            Vec socket = site.position.minus(outward.scale(0.012f));
             for (int side = -1; side <= 1; side += 2) {
                 // Each leaf has its own pitch and roll. Only the narrow petioles meet at the node.
                 Vec growth = pairAxis.scale(side).plus(shoot.scale(0.19f + 0.39f * random.nextFloat())).normalized();
                 float reach = 0.076f + 0.031f * random.nextFloat();
-                Vec tipDirection = outward.plus(growth.scale(reach / crown.radius)).normalized();
-                Vec tip = crown.point(tipDirection, -0.018f - 0.016f * random.nextFloat());
+                Vec tip = site.tip(crown, growth, reach, 0.018f + 0.016f * random.nextFloat());
                 Vec root = socket.plus(growth.scale(0.006f));
                 Vec blade = tip.minus(root).normalized();
                 Vec width = outward.cross(blade).normalized();
@@ -167,11 +225,61 @@ final class TopiaryMesh {
         }
     }
 
-    private static Vec scatterDirection(int index, int count, Random random) {
-        float y = 1.0f - 2.0f * (index + 0.25f + random.nextFloat() * 0.5f) / count;
-        float angle = index * GOLDEN_ANGLE + (random.nextFloat() - 0.5f) * 0.25f;
-        float ring = (float) Math.sqrt(1.0f - y * y);
-        return new Vec(ring * (float) Math.cos(angle), y, ring * (float) Math.sin(angle));
+    private record Shoot(Vec position, Vec normal) {
+        Vec tip(Crown crown, Vec growth, float reach, float lift) {
+            if (crown.form == TopiaryForm.BALL) {
+                return crown.point(normal.plus(growth.scale(reach / crown.radius)).normalized(), -lift);
+            }
+            return position.plus(growth.scale(reach)).plus(normal.scale(lift));
+        }
+    }
+
+    // Distribute shoots by surface area, so narrow tips don't get the same
+    // number of leaves as the broad base. Built only while baking a mesh.
+    private static final class Scatter {
+        private static final int BANDS = 64;
+        private final Crown crown;
+        private final float[] areas = new float[BANDS + 1];
+        private int band = 1;
+
+        Scatter(Crown crown) {
+            this.crown = crown;
+            if (crown.form == TopiaryForm.BALL) {
+                areas[BANDS] = 4 * (float) Math.PI * crown.radius * crown.radius;
+                return;
+            }
+            float dy = 2 * crown.verticalRadius / BANDS;
+            float last = 0;
+            for (int i = 1; i <= BANDS; i++) {
+                float radius = crown.radius * crown.form.profile(1 - (float) i / BANDS);
+                areas[i] = areas[i - 1] + (float) (Math.PI * (radius + last) * Math.hypot(radius - last, dy));
+                last = radius;
+            }
+        }
+
+        float area() {
+            return areas[BANDS];
+        }
+
+        Shoot at(int index, int count, Random random) {
+            float fraction = (index + 0.25f + random.nextFloat() * 0.5f) / count;
+            float angle = index * GOLDEN_ANGLE + (random.nextFloat() - 0.5f) * 0.25f;
+            Vec ray = new Vec((float) Math.cos(angle), 0, (float) Math.sin(angle));
+            if (crown.form == TopiaryForm.BALL) {
+                float y = 1 - 2 * fraction;
+                Vec normal = ray.scale((float) Math.sqrt(1 - y * y)).offset(0, y, 0);
+                return new Shoot(crown.point(normal, 0), normal);
+            }
+            float target = fraction * area();
+            while (areas[band] < target) {
+                band++;
+            }
+            float t = (target - areas[band - 1]) / (areas[band] - areas[band - 1]);
+            float h = 1 - (band - 1 + t) / BANDS;
+            Vec point = ray.scale(crown.radius * crown.form.profile(h)).offset(crown.center,
+                crown.clearance + 2 * crown.verticalRadius * h, crown.center);
+            return new Shoot(point, crown.normal(ray, h));
+        }
     }
 
     private static void addFoliageCard(List<List<Face>> parts, int size, Crown crown, Vec root, Vec tip, Vec spread,
@@ -235,12 +343,19 @@ final class TopiaryMesh {
         }
     }
 
-    private record Crown(float center, float radius, float clearance, float verticalCenter, float verticalRadius) {
-        static Crown forSize(int size) {
+    private record Crown(TopiaryForm form, float center, float radius, float clearance, float verticalCenter, float verticalRadius) {
+        static Crown forShape(Shape shape) {
+            int size = shape.size;
             float clearance = TopiaryDimensions.crownClearance(size);
             float apex = size - TopiaryDimensions.CROWN_TOP_INSET;
-            return new Crown(size * 0.5f, size * 0.5f - TopiaryDimensions.CROWN_SIDE_INSET, clearance, (apex + clearance) * 0.5f,
+            return new Crown(shape.form, size * 0.5f, shape.form.radius(size), clearance, (apex + clearance) * 0.5f,
                 (apex - clearance) * 0.5f);
+        }
+
+        Vec normal(Vec ray, float h) {
+            float lo = Math.max(0, h - 0.001f), hi = Math.min(1, h + 0.001f);
+            float dr = radius * (form.profile(hi) - form.profile(lo));
+            return ray.scale(2 * verticalRadius * (hi - lo)).offset(0, -dr, 0).normalized();
         }
 
         Vec point(Vec direction, float inset) {
@@ -292,8 +407,12 @@ final class TopiaryMesh {
 
     private static Vertex project(Vertex vertex, int x, int y, int z, int projection, Surface surface) {
         Vec position = vertex.position.offset(-x, -y, -z);
-        float u = projection == 0 ? position.z : position.x;
-        float v = projection == 1 ? position.z : 1.0f - position.y;
+        int axis = projection >= 3 ? projection - 3 : projection;
+        float u = axis == 0 ? position.z : position.x;
+        float v = axis == 1 ? position.z : 1.0f - position.y;
+        if (projection >= 3) {
+            u = 1 - u;
+        }
         return switch (surface) {
             case OUTER -> new Vertex(position, u, v, vertex.tone);
             case MIDDLE -> new Vertex(position, 1.0f - v + 0.3125f, u + 0.171875f, vertex.tone);

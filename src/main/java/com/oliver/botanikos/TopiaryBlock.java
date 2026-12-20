@@ -35,13 +35,15 @@ class TopiaryBlock extends Block {
 
     private final int legacySize;
     private final TopiaryBlock canonical;
+    private final TopiaryForm form;
 
-    TopiaryBlock(Settings settings) {
-        this(settings, 1, null);
+    TopiaryBlock(Settings settings, TopiaryForm form) {
+        this(settings, 1, null, form);
     }
 
-    private TopiaryBlock(Settings settings, int legacySize, TopiaryBlock canonical) {
+    private TopiaryBlock(Settings settings, int legacySize, TopiaryBlock canonical, TopiaryForm form) {
         super(settings);
+        this.form = form;
         this.legacySize = legacySize;
         this.canonical = canonical == null ? this : canonical;
         setDefaultState(legacySize == 1 ? getStateManager().getDefaultState().with(SIZE, 1).with(LAYERS, 8)
@@ -132,7 +134,7 @@ class TopiaryBlock extends Block {
     @Override
     public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
         if (this == canonical) {
-            return TopiaryShapes.planted(state.get(SIZE), state.get(LAYERS));
+            return TopiaryShapes.planted(form, state.get(SIZE), state.get(LAYERS));
         }
         int part = part(state);
         return part >= partCount() ? TopiaryShapes.whole(legacySize, part - partCount())
@@ -278,7 +280,7 @@ class TopiaryBlock extends Block {
 
     static final class Medium extends TopiaryBlock {
         Medium(Settings settings, TopiaryBlock canonical) {
-            super(settings, 2, canonical);
+            super(settings, 2, canonical, TopiaryForm.BALL);
         }
 
         @Override
@@ -289,7 +291,7 @@ class TopiaryBlock extends Block {
 
     static final class Large extends TopiaryBlock {
         Large(Settings settings, TopiaryBlock canonical) {
-            super(settings, 3, canonical);
+            super(settings, 3, canonical, TopiaryForm.BALL);
         }
 
         @Override

@@ -1,8 +1,8 @@
-# Botanikos 1.0.1
+# Botanikos 1.0.3
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
-Botanikos adds boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look for the animated **B** on the **Botanikos** Creative tab. All six items are also in **Natural Blocks**.
+Botanikos adds boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look for the animated **B** on the **Botanikos** Creative tab. All ten items are also in **Natural Blocks**.
 
 If you use Mod Menu, select **Botanikos** and open its configuration screen. The Botanikos plaque appears above links to this guide and the issue tracker.
 
@@ -18,15 +18,23 @@ A single piece forms a circular column. Stack pieces in the same spot to make a 
 
 ### Topiary
 
-**Buxus (Boxwood) Topiary Ball** has small, rounded leaves in opposite pairs. **Yew Topiary Ball** has dark sprays of flat needles. A short woody stem lifts each clipped crown just off the ground. Gaps in the outer foliage reveal darker leaves farther inside. Medium and large crowns have three inner leaf layers.
+Choose a **Ball**, **Beehive** or **Cone** in either **Buxus (Boxwood)** or **Yew**. Beehives have a broad base and a domed crown. Cones taper to a rounded tip. Both curve under at the base to reveal a short woody stem.
 
-Each species has one item. Right-click a placed ball with a matching item to cycle through the one-, two- and three-block sizes. You can also change `size` or `layers` with a Debug Stick. New balls centre on their planting block and automatically sit flush on layered terrain. The crown can overlap hedges, walls and other crowns. You can walk through the plant and point at the crown or stem to select it.
+Buxus has small, rounded leaves in opposite pairs. Yew has sprays of flat needles. Gaps in the outer foliage reveal darker leaves farther inside.
 
-Sneak and use a matching topiary item on top of a crown to stack another ball. A different species can be placed on top with a regular right-click. The upper ball's stem extends one eighth of a block into the lower crown. Choose the size of each lower ball before stacking so the trunks stay joined.
+Right-click with the matching shape and species to cycle through heights of one, two and three blocks. You can also change `size` or `layers` with a Debug Stick. Plants centre on their planting block and sit flush on layered terrain. The crown can overlap hedges, walls and other crowns. You can walk through the plant and point at the crown or stem to select it.
+
+Sneak and use a matching topiary item on top of a crown to stack another plant. A different shape or species can be placed on top with a regular right-click. The upper stem extends one eighth of a block into the lower crown. Choose the size of each lower plant before stacking so the trunks stay joined.
 
 Minecraft and Axiom use the same outline to select the hedge and topiary on a low layer. A closer wall or the ground still takes precedence.
 
-The IDs are `botanikos:topiary_ball_buxus` and `botanikos:topiary_ball_yew`. Existing medium and large balls move to the matching size state when their chunks load.
+| Shape | Buxus | Yew |
+|---|---|---|
+| Ball | `botanikos:topiary_ball_buxus` | `botanikos:topiary_ball_yew` |
+| Beehive | `botanikos:topiary_beehive_buxus` | `botanikos:topiary_beehive_yew` |
+| Cone | `botanikos:topiary_cone_buxus` | `botanikos:topiary_cone_yew` |
+
+Existing medium and large balls move to the matching size state when their chunks load.
 
 ### Lawn
 
@@ -50,13 +58,13 @@ Clients running Sodium 0.5.x also need Indium for the lawn slopes, directional f
 
 With Iris and a compatible Complementary shader, hedge leaves, topiary crowns and raised lawn blades use the shader's leaf lighting. Light can soften the edges while the cutout textures keep their original coverage.
 
-See the [1.0.1 release notes](CHANGELOG.md). To [report a problem](https://github.com/erydon-mod/botanikos/issues), include your Minecraft, Fabric and Botanikos versions and the steps to reproduce it. For a rendering issue, include your renderer, shaders and a screenshot if possible.
+See the [release notes](CHANGELOG.md). To [report a problem](https://github.com/erydon-mod/botanikos/issues), include your Minecraft, Fabric and Botanikos versions and the steps to reproduce it. For a rendering issue, include your renderer, shaders and a screenshot if possible.
 
 ## Build and check
 
 To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./gradlew build` on other platforms. The installable JAR is in `build/libs`.
 
-The build checks lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
+The build checks topiary meshes and selection outlines, lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
 
 Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server test uses a disposable Fabric GameTest world. It loads medium and large plants across a chunk boundary, then saves and reloads the converted plants. Its report is in `build/test-results/topiary-migration/result.xml`.
 

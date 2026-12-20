@@ -110,31 +110,36 @@ def generateTopiaryModels = tasks.register('generateTopiaryModels') {
             file.parentFile.mkdirs()
             file.setText(groovy.json.JsonOutput.toJson(data) + '\n', 'UTF-8')
         }
-        for (String species : ['buxus', 'yew']) {
-            String base = "topiary_ball_${species}"
-            String blockModel = "botanikos:block/${base}"
-            writeModel("models/block/${base}", [
-                parent: 'minecraft:block/cube_all',
-                textures: [all: "botanikos:block/topiary_${species}"]
-            ])
-            def suffixes = ['', '_medium', '_large']
-            for (int size = 1; size <= suffixes.size(); size++) {
-                String id = base + suffixes[size - 1]
+        def writePlant = { String id, String blockModel, Map variants ->
+            writeModel("blockstates/${id}", [variants: variants])
+            writeModel("models/item/${id}", [parent: blockModel, gui_light: 'front'])
+        }
+        for (String form : ['ball', 'beehive', 'cone']) {
+            for (String species : ['buxus', 'yew']) {
+                String base = "topiary_${form}_${species}"
+                String blockModel = "botanikos:block/${base}"
+                writeModel("models/block/${base}", [
+                    parent: 'minecraft:block/cube_all',
+                    textures: [all: "botanikos:block/topiary_${species}"]
+                ])
                 def variants = [:]
-                if (size == 1) {
-                    for (int plantedSize = 1; plantedSize <= 3; plantedSize++) {
-                        for (int layer = 1; layer <= 8; layer++) {
-                            variants["layers=${layer},size=${plantedSize}".toString()] = [model: blockModel]
-                        }
-                    }
-                } else {
-                    int states = size == 2 ? 12 : 28
-                    for (int part = 0; part < states; part++) {
-                        variants["part=${part}".toString()] = [model: blockModel]
+                for (int size = 1; size <= 3; size++) {
+                    for (int layer = 1; layer <= 8; layer++) {
+                        variants["layers=${layer},size=${size}".toString()] = [model: blockModel]
                     }
                 }
-                writeModel("blockstates/${id}", [variants: variants])
-                writeModel("models/item/${id}", [parent: blockModel, gui_light: 'front'])
+                writePlant(base, blockModel, variants)
+
+                // Only the original balls ever used separate multipart IDs.
+                if (form == 'ball') {
+                    [medium: 12, large: 28].each { suffix, count ->
+                        def parts = [:]
+                        for (int part = 0; part < count; part++) {
+                            parts["part=${part}".toString()] = [model: blockModel]
+                        }
+                        writePlant("${base}_${suffix}", blockModel, parts)
+                    }
+                }
             }
         }
     }
@@ -142,7 +147,7 @@ def generateTopiaryModels = tasks.register('generateTopiaryModels') {
 sourceSets.main.resources.srcDir(generateTopiaryModels)
 
 // Use Loader's development class path without starting the game or opening a world.
-def lawnTask = { String taskName, String testClass, String details ->
+def modelTask = { String taskName, String testClass, String details ->
     tasks.register(taskName, JavaExec) {
         group = 'verification'
         description = details
@@ -154,9 +159,10 @@ def lawnTask = { String taskName, String testClass, String details ->
         doFirst { workingDir.mkdirs() }
     }
 }
-lawnTask('benchmarkLawn', 'LawnBenchmark', 'Measure lawn model emission on synthetic terrain using Indigo.')
-def lawnGeometry = lawnTask('verifyLawnGeometry', 'LawnGeometryTest', 'Check lawn joins and side clipping.')
-check.dependsOn(lawnGeometry)
+modelTask('benchmarkLawn', 'LawnBenchmark', 'Measure lawn model emission on synthetic terrain using Indigo.')
+def lawnGeometry = modelTask('verifyLawnGeometry', 'LawnGeometryTest', 'Check lawn joins and side clipping.')
+def topiaryGeometry = modelTask('verifyTopiaryGeometry', 'TopiaryGeometryTest', 'Check planted topiary meshes and outlines.')
+check.dependsOn(lawnGeometry, topiaryGeometry)
 
 def foliageLighting = tasks.register('verifyFoliageLighting', JavaExec) {
     group = 'verification'

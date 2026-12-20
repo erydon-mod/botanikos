@@ -2,6 +2,10 @@
   "replace": false,
   "values": [
     "botanikos:topiary_ball_buxus",
-    "botanikos:topiary_ball_yew"
+    "botanikos:topiary_ball_yew",
+    "botanikos:topiary_beehive_buxus",
+    "botanikos:topiary_beehive_yew",
+    "botanikos:topiary_cone_buxus",
+    "botanikos:topiary_cone_yew"
   ]
 }

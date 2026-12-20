@@ -64,8 +64,8 @@ final class TopiaryModels {
                 Sprite stem = bake.textureGetter().apply(STEM);
                 // Only bake the vertical offsets that are actually rendered.
                 Supplier<List<BakedQuad>> quads = Suppliers.memoize(() -> {
-                    List<List<TopiaryMesh.Face>> mesh = meshes.computeIfAbsent(new MeshKey(size, variant.species),
-                        key -> TopiaryMesh.build(key.size, key.species));
+                    List<List<TopiaryMesh.Face>> mesh = meshes.computeIfAbsent(new MeshKey(size, variant.species, variant.form),
+                        key -> TopiaryMesh.build(key.size, key.species, key.form));
                     return assemble(mesh, size, layers, part, canonical, inventory, leaves, sprigs, stem);
                 });
                 return new Model(quads, leaves, original.getTransformation(), original.getOverrides(),
@@ -116,10 +116,14 @@ final class TopiaryModels {
             String name = species.name().toLowerCase(Locale.ROOT);
             SpriteIdentifier leaves = sprite("topiary_" + name);
             SpriteIdentifier sprigs = sprite("topiary_" + name + "_sprig");
-            String base = "topiary_ball_" + name;
-            variants.put(base, new Variant(0, species, leaves, sprigs));
-            variants.put(base + "_medium", new Variant(2, species, leaves, sprigs));
-            variants.put(base + "_large", new Variant(3, species, leaves, sprigs));
+            for (TopiaryForm form : TopiaryForm.values()) {
+                String base = form.blockPath(name);
+                variants.put(base, new Variant(0, species, form, leaves, sprigs));
+                if (form == TopiaryForm.BALL) {
+                    variants.put(base + "_medium", new Variant(2, species, form, leaves, sprigs));
+                    variants.put(base + "_large", new Variant(3, species, form, leaves, sprigs));
+                }
+            }
         }
         return Map.copyOf(variants);
     }
@@ -176,10 +180,10 @@ final class TopiaryModels {
         return MathHelper.clamp(MathHelper.lerp(fraction, low, high), Math.nextUp(low), Math.nextDown(high));
     }
 
-    private record Variant(int legacySize, TopiaryMesh.Species species, SpriteIdentifier leaves, SpriteIdentifier sprigs) {
+    private record Variant(int legacySize, TopiaryMesh.Species species, TopiaryForm form, SpriteIdentifier leaves, SpriteIdentifier sprigs) {
     }
 
-    private record MeshKey(int size, TopiaryMesh.Species species) {
+    private record MeshKey(int size, TopiaryMesh.Species species, TopiaryForm form) {
     }
 
     private record Model(Supplier<List<BakedQuad>> quads, Sprite getParticleSprite, ModelTransformation getTransformation,
