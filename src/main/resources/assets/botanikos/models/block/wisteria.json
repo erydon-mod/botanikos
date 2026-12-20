@@ -1,0 +1,11 @@
+{
+  "parent": "minecraft:block/cross",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "botanikos:block/wisteria_leaves",
+    "cross": "botanikos:block/wisteria_leaves",
+    "bark": "botanikos:block/wisteria_bark",
+    "spray": "botanikos:block/wisteria_spray",
+    "flowers": "botanikos:block/wisteria_flowers"
+  }
+}

@@ -162,7 +162,8 @@ def modelTask = { String taskName, String testClass, String details ->
 modelTask('benchmarkLawn', 'LawnBenchmark', 'Measure lawn model emission on synthetic terrain using Indigo.')
 def lawnGeometry = modelTask('verifyLawnGeometry', 'LawnGeometryTest', 'Check lawn joins and side clipping.')
 def topiaryGeometry = modelTask('verifyTopiaryGeometry', 'TopiaryGeometryTest', 'Check planted topiary meshes and outlines.')
-check.dependsOn(lawnGeometry, topiaryGeometry)
+def wisteriaGeometry = modelTask('verifyWisteria', 'WisteriaTest', 'Check wisteria placement, joins and rendering cost.')
+check.dependsOn(lawnGeometry, topiaryGeometry, wisteriaGeometry)
 
 def foliageLighting = tasks.register('verifyFoliageLighting', JavaExec) {
     group = 'verification'

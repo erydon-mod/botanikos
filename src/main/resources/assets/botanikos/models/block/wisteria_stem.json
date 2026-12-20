@@ -1,0 +1,4 @@
+{
+  "parent": "botanikos:block/wisteria",
+  "textures": { "cross": "botanikos:block/wisteria_bark" }
+}

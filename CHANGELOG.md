@@ -1,3 +1,13 @@
+# Botanikos 1.0.4
+
+## Added
+
+- Build climbing wisteria with one block. Stack it for twisted stems and extend it sideways for a flowering canopy. Right-click with an empty hand to train individual pieces.
+
+## Changed
+
+- Medium and large Buxus and yew balls, beehives and cones have a third layer of leaves near the surface. The twelve revised crowns together use 12% fewer baked quads. Small plants keep their original appearance.
+
 # Botanikos 1.0.3
 
 ## Added

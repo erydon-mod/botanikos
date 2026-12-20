@@ -22,6 +22,10 @@ The seven files below live in `assets/botanikos/textures/block`. The first lawn 
 
 [The source artwork script](tools/art/topiary_textures.py) draws both species, both sprig patterns, the stem and both repeating hedge textures using Python and Pillow. These seven artwork files are part of Botanikos.
 
+## Wisteria
+
+[The wisteria artwork script](tools/art/wisteria_textures.py) draws the original bark and canopy tiles, four leaf sprays and four hanging flower clusters using seeded Python and Pillow routines. The sprays and flowers each use a two-by-two sheet of 64-pixel cutouts.
+
 ## Botanikos emblem and name plaque
 
 Oliver's Parterre C artwork combines Kylorion stone, polished bronze and raised Cinzel SemiBold lettering. The two Blender animations use a moving light over the same materials as the still artwork. See [third-party notices](THIRD_PARTY_NOTICES.md) for font credits.
