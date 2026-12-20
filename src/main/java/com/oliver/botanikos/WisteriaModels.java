@@ -155,7 +155,7 @@ final class WisteriaModels extends ForwardingBakedModel {
         private void emit(WisteriaBlock.Layout layout, int variant, boolean item, boolean white, Consumer<BakedQuad> out) {
             float shift = item ? .25f : 0, height = item ? .105f : 0, scale = item ? 2f / 3 : 1;
             for (var face : WisteriaMesh.build(layout.links(), layout.solid(), layout.canopy(), variant,
-                    layout.bottomWall(), layout.topWall(), layout.layers())) {
+                    layout.bottomWall(), layout.topWall(), layout.layers(), layout.tiers())) {
                 var normal = face.normal();
                 Sprite sprite = sprites.get(white && WisteriaMesh.FLOWERS.equals(face.texture())
                     ? WisteriaMesh.WHITE_FLOWERS : face.texture());

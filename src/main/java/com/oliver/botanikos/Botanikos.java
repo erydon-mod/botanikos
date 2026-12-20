@@ -23,8 +23,8 @@ public final class Botanikos implements ModInitializer {
     static final Identifier MOWED_LAWN_LAYER_ID = new Identifier("botanikos", "mowed_lawn_layer");
     static final Identifier BOX_EDGING_ID = new Identifier("botanikos", "box_edging");
     static final Identifier YEW_HEDGE_ID = new Identifier("botanikos", "yew_hedge");
-    static final Identifier WISTERIA_ID = new Identifier("botanikos", "wisteria");
-    static final Identifier WHITE_WISTERIA_ID = new Identifier("botanikos", "white_wisteria");
+    static final Identifier WISTERIA_ID = new Identifier("botanikos", "wisteria_lilac");
+    static final Identifier WHITE_WISTERIA_ID = new Identifier("botanikos", "wisteria_white");
     static final Block MOWED_LAWN = new MowedLawnBlock(lawnSettings());
     static final Block MOWED_LAWN_LAYER = new MowedLawnLayerBlock(lawnSettings().nonOpaque());
     static final Block BOX_EDGING = hedge(BOX_EDGING_ID, MapColor.GREEN);

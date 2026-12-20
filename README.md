@@ -1,4 +1,4 @@
-# Botanikos 1.0.5
+# Botanikos 1.0.6
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
@@ -8,13 +8,13 @@ If you use Mod Menu, select **Botanikos** and open its configuration screen. The
 
 ### Wisteria
 
-Use **Wisteria** (`botanikos:wisteria`) for lilac flowers or **White Wisteria** (`botanikos:white_wisteria`) for ivory flowers. Both colours join each other, so you can change colour halfway along a branch.
+Use **Lilac Wisteria** (`botanikos:wisteria_lilac`) or **White Wisteria** (`botanikos:wisteria_white`). Both colours join each other, so you can change colour halfway along a branch.
 
 1. Stack four blocks on either side of a path. The lower pieces twist together into woody stems. The tops flower. Stems reach down to meet layered ground and bottom slabs.
-2. Join the tops with a horizontal row. Build another row alongside it for a wider pergola or directly above it for two flowering tiers. Stems follow solid walls and the flowers hang on the open sides.
+2. Join the tops with a horizontal row. Build another row alongside it for a wider pergola or directly above it for one thicker canopy. Stems follow solid walls and the flowers hang on the open sides.
 3. Right-click a piece with an empty hand to cycle between **Automatic**, **Stem** and **Flowering canopy**. Use Stem for a bare branch or Canopy to add flowers partway up an upright. Return it to Automatic to follow the surroundings again.
 
-Automatic placement responds to the blocks you build. The vine never spreads on its own. Pieces flower at the top of a stack and wherever the vine branches sideways. Sprays of leaves reach across the joins, and longer clusters hang below the canopy. There are 32 variations chosen by position, so a long row keeps its pattern when you reload it. You can walk through the stems and flowers.
+Automatic placement responds to the blocks you build. The vine never spreads on its own. Pieces flower at the top of a stack and wherever the vine branches sideways. Leaf sprays overlap between rows, and short, medium and long flower clusters hang from different heights. There are 32 variations chosen by position, so a long row keeps its pattern when you reload it. You can walk through the stems and flowers.
 
 ### Hedges
 
@@ -74,7 +74,7 @@ See the [release notes](CHANGELOG.md). To [report a problem](https://github.com/
 
 To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./gradlew build` on other platforms. The installable JAR is in `build/libs`.
 
-The build checks wisteria connections and mesh reuse, topiary meshes and selection outlines, lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat verifyWisteria` for a breakdown of the geometry used in eight vine layouts. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
+The build checks wisteria connections and mesh reuse, topiary meshes and selection outlines, lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat verifyWisteria` for a breakdown of the geometry used in sample vine layouts. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
 
 Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server tests use a disposable Fabric GameTest world. They check that you can select a wisteria stem over a low layer and that medium and large topiary survive conversion and reloading across a chunk boundary. The report is in `build/test-results/topiary-migration/result.xml`.
 

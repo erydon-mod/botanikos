@@ -1,4 +1,4 @@
 {
-  "parent": "botanikos:block/wisteria",
+  "parent": "botanikos:block/wisteria_lilac",
   "textures": { "flowers": "botanikos:block/wisteria_flowers_white" }
 }

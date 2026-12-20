@@ -46,6 +46,7 @@ public final class WisteriaTest {
 
     public static void main(String[] args) {
         checkGrowth();
+        checkTiers();
         checkWallEnds();
         checkLayers();
         Set<Integer> variants = new HashSet<>();
@@ -55,23 +56,29 @@ public final class WisteriaTest {
             variants.add(variant);
         }
         check(variants.size() == 32, "Missing vine variants");
-        checkRun("east-west canopy", 0, EAST | WEST, 0, true);
-        checkRun("north-south canopy", 2, NORTH | SOUTH, 0, true);
-        checkRun("wide canopy", 0, SIDES, 0, true);
-        checkRun("vertical stalk", 1, UP | DOWN, 0, false);
-        checkRun("wall climber", 1, UP | DOWN, NORTH, false);
-        checkRun("supported canopy", 0, EAST | WEST | DOWN, NORTH, true);
-        checkRun("stacked canopy", 0, EAST | WEST | UP | DOWN, 0, true);
-        checkRun("covered wall", 2, NORTH | SOUTH, UP | DOWN | WEST, true);
+        checkRun("east-west canopy", 0, new Layout(EAST | WEST, 0, true));
+        checkRun("north-south canopy", 2, new Layout(NORTH | SOUTH, 0, true));
+        checkRun("wide canopy", 0, new Layout(SIDES, 0, true));
+        checkRun("vertical stalk", 1, new Layout(UP | DOWN, 0, false));
+        checkRun("wall climber", 1, new Layout(UP | DOWN, NORTH, false));
+        checkRun("supported canopy", 0, new Layout(EAST | WEST | DOWN, NORTH, true));
+        checkRun("bottom tier", 0, tier(EAST | WEST, UP));
+        checkRun("middle tier", 0, tier(EAST | WEST, UP | DOWN));
+        checkRun("top tier", 2, tier(NORTH | SOUTH, DOWN));
+        checkRun("covered wall", 2, new Layout(NORTH | SOUTH, UP | DOWN | WEST, true));
         checkMixedJoins();
         checkSpread();
         checkCache();
         System.out.println("Wisteria growth, mesh and cache checks passed.");
     }
 
+    private static Layout tier(int sides, int tiers) {
+        return new Layout(sides | tiers, 0, true, 0, 0, 8, tiers);
+    }
+
     private static List<Face> build(Layout layout, int variant) {
         return WisteriaMesh.build(layout.links(), layout.solid(), layout.canopy(), variant,
-            layout.bottomWall(), layout.topWall(), layout.layers());
+            layout.bottomWall(), layout.topWall(), layout.layers(), layout.tiers());
     }
 
     private static void checkMixedJoins() {
@@ -84,8 +91,8 @@ public final class WisteriaTest {
         checkJoin(stem, turn, 1, BARK, 10);
         checkJoin(span, end, 0, BARK, 4);
         check(end.stream().allMatch(face -> face.texture().equals(BARK)), "Flowers on trained arm");
-        var lower = WisteriaMesh.build(EAST | WEST | UP, 0, true, 4);
-        var upper = WisteriaMesh.build(EAST | WEST | DOWN, 0, true, 6);
+        var lower = build(tier(EAST | WEST, UP), 4);
+        var upper = build(tier(EAST | WEST, DOWN), 6);
         checkJoin(lower, upper, 1, BARK, 10);
         checkJoin(lower, span, 0, LEAVES, 2);
         checkJoin(span, upper, 0, LEAVES, 2);
@@ -109,7 +116,7 @@ public final class WisteriaTest {
                     trailing |= face.texture().equals(FLOWERS) && p.y() < 0;
                 }
             }
-            low |= WisteriaMesh.build(EAST | WEST | UP | DOWN, 0, true, i).stream()
+            low |= build(tier(EAST | WEST, UP | DOWN), i).stream()
                 .anyMatch(face -> face.texture().equals(SPRAY) && face.c().position().y() < .14);
         }
         check(high && overhang && trailing && low, "Missing high shoots, overhanging foliage or trailing skirts");
@@ -127,7 +134,7 @@ public final class WisteriaTest {
                 FLOWERS, purple, WisteriaMesh.WHITE_FLOWERS, white));
             int span = EAST | WEST;
             var layout = new Layout(span, 0, true);
-            var interior = new Layout(SIDES | UP | DOWN, 0, true);
+            var interior = tier(SIDES, UP | DOWN);
             int spans = 0, inside = 0;
             for (int i = 0; i < 32; i++) {
                 var mesh = atlas.mesh(layout, i, false);
@@ -138,6 +145,10 @@ public final class WisteriaTest {
             }
             var lilacVine = atlas.mesh(layout, 7, false);
             var whiteVine = atlas.mesh(layout, 7, true);
+            var tiered = tier(span, DOWN);
+            var stalkBelow = new Layout(span | DOWN, 0, true);
+            check(atlas.mesh(tiered, 7, false) != atlas.mesh(stalkBelow, 7, false)
+                && !build(tiered, 7).equals(build(stalkBelow, 7)), "Stale canopy tier");
             int petals = countSprite(lilacVine, purple);
             check(petals > 0 && countSprite(whiteVine, white) == petals
                 && countSprite(lilacVine, white) == 0 && countSprite(whiteVine, purple) == 0, "Flower atlas UVs");
@@ -172,10 +183,10 @@ public final class WisteriaTest {
     private static void checkGrowth() {
         BlockState auto = Botanikos.WISTERIA.getDefaultState();
         BlockState white = Botanikos.WHITE_WISTERIA.getDefaultState();
-        var id = new Identifier("botanikos", "white_wisteria");
-        check(Registries.BLOCK.get(id) == Botanikos.WHITE_WISTERIA
-            && Registries.ITEM.get(id) == Botanikos.WHITE_WISTERIA.asItem(), "White wisteria registration");
         for (BlockState state : List.of(auto, white)) {
+            var id = new Identifier("botanikos", state == auto ? "wisteria_lilac" : "wisteria_white");
+            check(Registries.BLOCK.get(id) == state.getBlock() && Registries.ITEM.get(id) == state.getBlock().asItem(),
+                "Block and item registration for " + id);
             check(state.get(WisteriaBlock.GROWTH) == Growth.AUTO, "Wisteria must start in automatic mode");
             check(state.getBlock().getStateManager().getStates().size() == 3, "Unexpected saved connection states");
             Plot mixed = new Plot();
@@ -202,6 +213,37 @@ public final class WisteriaTest {
         plot.cells.put(ORIGIN.down(), canopy);
         plot.verify(auto, ORIGIN, new Layout(DOWN, EAST, true, 0, EAST, 8));
         plot.verify(stem, ORIGIN, new Layout(DOWN, EAST, false, 0, EAST, 8));
+    }
+
+    private static void checkTiers() {
+        var lilac = Botanikos.WISTERIA.getDefaultState();
+        var white = Botanikos.WHITE_WISTERIA.getDefaultState();
+        var stem = white.with(WisteriaBlock.GROWTH, Growth.STEM);
+        var trained = lilac.with(WisteriaBlock.GROWTH, Growth.CANOPY);
+        Plot rows = new Plot();
+        rows.cells.put(ORIGIN.east(), white);
+        rows.cells.put(ORIGIN.west(), lilac);
+        rows.cells.put(ORIGIN.up(), white);
+        rows.cells.put(ORIGIN.down(), lilac);
+        int links = EAST | WEST | UP | DOWN;
+        // A perpendicular run crossing overhead or a stem below does not make a parallel row.
+        rows.cells.put(ORIGIN.up().north(), white);
+        rows.verify(lilac, links, 0, true);
+        rows.cells.put(ORIGIN.up().west(), lilac);
+        rows.verify(lilac, ORIGIN, new Layout(links, 0, true, 0, 0, 8, UP));
+        rows.cells.put(ORIGIN.down().east(), white);
+        rows.verify(lilac, ORIGIN, tier(EAST | WEST, UP | DOWN));
+        rows.cells.put(ORIGIN.up().east(), white);
+        rows.cells.put(ORIGIN.down().west(), lilac);
+        check(rows.verify(lilac, ORIGIN, tier(EAST | WEST, UP | DOWN)) == 8, "Continue only to the first matching arm");
+        rows.cells.put(ORIGIN.up(), stem);
+        rows.verify(lilac, ORIGIN, new Layout(links, 0, true, 0, 0, 8, DOWN));
+        rows.verify(stem, links, 0, false);
+
+        Plot column = new Plot();
+        column.cells.put(ORIGIN.down(), white.with(WisteriaBlock.GROWTH, Growth.CANOPY));
+        column.verify(lilac, DOWN, 0, true);
+        column.verify(trained, ORIGIN, tier(0, DOWN));
     }
 
     private static void checkWallEnds() {
@@ -257,18 +299,23 @@ public final class WisteriaTest {
         plot.verify(stem, ORIGIN, new Layout(UP, NORTH | DOWN, false, NORTH, 0, 4));
     }
 
-    private static void checkRun(String name, int axis, int links, int solid, boolean canopy) {
+    private static void checkRun(String name, int axis, Layout layout) {
         IntSummaryStatistics counts = new IntSummaryStatistics();
-        List<Face> previous = WisteriaMesh.build(links, solid, canopy, 31);
+        Set<Integer> lengths = new HashSet<>();
+        IntSummaryStatistics heads = new IntSummaryStatistics();
+        boolean open = layout.canopy() && layout.solid() == 0 && (layout.links() & (UP | DOWN)) == 0;
+        List<Face> previous = build(layout, 31);
         for (int variant = 0; variant < 32; variant++) {
-            List<Face> mesh = WisteriaMesh.build(links, solid, canopy, variant);
+            List<Face> mesh = build(layout, variant);
             check(!previous.equals(mesh), "Repeated geometry in " + name);
-            counts.accept(checkGeometry(mesh, solid, 8));
-            if (canopy && solid == 0 && (links & (UP | DOWN)) == 0) checkFlowers(mesh);
+            counts.accept(checkGeometry(mesh, layout.solid(), layout.layers()));
+            if (layout.canopy()) checkFlowers(mesh, lengths, heads);
             checkJoin(previous, mesh, axis, BARK, axis == 1 ? 10 : 4);
-            if (canopy) checkJoin(previous, mesh, axis, LEAVES, 2);
+            if (layout.canopy()) checkJoin(previous, mesh, axis, LEAVES, 2);
             previous = mesh;
         }
+        if (open) check(lengths.equals(Set.of(40, 73, 108)), "Unexpected flower lengths in " + name + " " + lengths);
+        if (layout.tiers() != 0) check(heads.getMax() - heads.getMin() > 30, "Level flower heads in " + name);
         System.out.printf("Wisteria %s: %d-%d quads including reverse faces.%n", name, counts.getMin(), counts.getMax());
     }
 
@@ -290,23 +337,31 @@ public final class WisteriaTest {
         return emitted;
     }
 
-    private static void checkFlowers(List<Face> mesh) {
+    private static void checkFlowers(List<Face> mesh, Set<Integer> lengths, IntSummaryStatistics heads) {
         int groups = 0;
         for (int i = 0; i < mesh.size(); i++) {
             if (!mesh.get(i).texture().equals(FLOWERS)) continue;
             check(i + 3 < mesh.size(), "Incomplete flower cluster");
-            Vec centre = null, previous = null;
+            Vec centre = null, previous = null, tip = null, first = null;
             for (int plane = 0; plane < 4; plane++) {
                 Face card = mesh.get(i + plane);
                 check(card.texture().equals(FLOWERS) && card.doubleSided(), "Missing flower plane");
                 Vec top = card.a().position().plus(card.b().position()).scale(.5f);
+                Vec bottom = card.c().position().plus(card.d().position()).scale(.5f);
                 Vec across = card.b().position().minus(card.a().position()).normalized();
                 if (plane > 0) {
                     Vec delta = top.minus(centre);
-                    check(delta.dot(delta) < .000001, "Detached flower planes");
+                    Vec end = bottom.minus(tip);
+                    check(delta.dot(delta) < .000001 && end.dot(end) < .000001, "Detached flower planes");
                     check(Math.abs(previous.dot(across) - Math.sqrt(.5)) < .001, "Flower planes must turn by 45 degrees");
+                    check(Math.abs(first.dot(across) - Math.cos(plane * Math.PI / 4)) < .001, "Duplicate flower plane");
+                } else {
+                    first = across;
+                    lengths.add(Math.round(100 * (top.y() - bottom.y())));
+                    heads.accept(Math.round(100 * top.y()));
                 }
                 centre = top;
+                tip = bottom;
                 previous = across;
             }
             groups++;
@@ -347,15 +402,30 @@ public final class WisteriaTest {
             verify(state, ORIGIN, new Layout(links, solid, canopy));
         }
 
-        void verify(BlockState state, BlockPos pos, Layout expected) {
+        int verify(BlockState state, BlockPos pos, Layout expected) {
             reads = 0;
             var result = WisteriaBlock.survey(state, this, pos);
             check(result.equals(expected), "Expected " + expected + ", got " + result);
+            int surveyReads = reads;
             int walls = Integer.bitCount(result.solid() & SIDES);
             int vertical = Integer.bitCount(result.links() & (UP | DOWN));
-            check(reads == 6 + walls * vertical, "Survey reads " + reads + " for " + result);
+            int armsToCheck = Integer.bitCount(result.links() & SIDES);
+            int rows = 0;
+            if (result.canopy() && armsToCheck != 0) {
+                for (BlockPos candidate : List.of(pos.up(), pos.down())) {
+                    var neighbour = cells.get(candidate);
+                    if (neighbour == null || !(neighbour.getBlock() instanceof WisteriaBlock)) continue;
+                    var other = neighbour.get(WisteriaBlock.GROWTH);
+                    if (other == Growth.STEM || (other == Growth.CANOPY && state.get(WisteriaBlock.GROWTH) == Growth.CANOPY)) continue;
+                    rows++;
+                }
+            }
+            int probes = surveyReads - (6 + walls * vertical);
+            check(probes >= rows && probes <= rows * armsToCheck, "Survey reads " + surveyReads + " for " + result);
             check(state.getCollisionShape(this, pos, ShapeContext.absent()).isEmpty(), "Blocked passage");
+            reads = 0;
             var shape = state.getOutlineShape(this, pos);
+            check(reads == 6 + walls * vertical, "Selection scanned adjoining rows");
             Vec offset = WisteriaMesh.wallOffset(result.solid());
             double x = .5 + offset.x(), z = .5 + offset.z();
             Vec3d fork = new Vec3d(x, .735, z);
@@ -374,6 +444,7 @@ public final class WisteriaTest {
                 var centre = new Vec3d(.5, .45, .5);
                 check(shape.raycast(centre, new Vec3d(.5, .55, .5), ORIGIN) == null, "Phantom central stem");
             }
+            return surveyReads;
         }
 
         public BlockState getBlockState(BlockPos pos) {

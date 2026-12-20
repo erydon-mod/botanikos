@@ -18,6 +18,8 @@ final class WisteriaMesh {
         new Vec(0, 0, -1), new Vec(1, 0, 0), new Vec(0, 0, 1), new Vec(-1, 0, 0)
     };
     private static final float FORK = .735f;
+    private static final float[] FLOWER_LENGTHS = {.40f, .73f, 1.08f};
+    private static final int[] FLOWER_SEQUENCE = {0, 1, 2, 1};
     private static final Vec CENTRE = new Vec(.5f, FORK, .5f);
     private final List<Face> faces = new ArrayList<>();
     private final Random random;
@@ -43,8 +45,16 @@ final class WisteriaMesh {
 
     static List<Face> build(int links, int solid, boolean canopy, int variant,
                             int bottomWall, int topWall, int layers) {
+        return build(links, solid, canopy, variant, bottomWall, topWall, layers, 0);
+    }
+
+    static List<Face> build(int links, int solid, boolean canopy, int variant,
+                            int bottomWall, int topWall, int layers, int tiers) {
         WisteriaMesh vine = new WisteriaMesh(variant, solid);
         vine.grow(links, canopy, bottomWall, topWall, layers);
+        if (canopy) {
+            vine.canopy(links, tiers);
+        }
         return vine.faces;
     }
 
@@ -149,9 +159,6 @@ final class WisteriaMesh {
                 capArm(elbow, .036f, axis, i == 0 || i == 3);
             }
         }
-        if (canopy) {
-            canopy(links);
-        }
     }
 
     private float forkLean(int links, int axis) {
@@ -185,13 +192,14 @@ final class WisteriaMesh {
         return ((links | solid) & DOWN) != 0 || ((links | solid) & SIDES) == 0 && (solid & UP) == 0;
     }
 
-    private void canopy(int links) {
+    private void canopy(int links, int tiers) {
+        boolean above = (tiers & UP) != 0;
+        boolean below = (tiers & DOWN) != 0;
         boolean covered = ((links | solid) & UP) != 0;
         boolean enclosed = covered && (links & SIDES) == SIDES;
-        boolean grounded = (solid & DOWN) != 0;
         Vec[] corners = new Vec[4];
         // Vary the high point and tilt of each crown without disturbing the matching edges.
-        float rise = covered ? .09f : .176f + jitter(.048f);
+        float rise = above ? .135f + jitter(.111f) : covered ? .09f : .176f + jitter(.048f);
         for (int i = 0; i < 4; i++) {
             corners[i] = CENTRE.plus(OUT[i].plus(OUT[(i + 3) & 3]).scale(.275f))
                 .offset(0, rise + jitter(.076f), 0);
@@ -203,7 +211,7 @@ final class WisteriaMesh {
             Vec out = OUT[i];
             Vec across = OUT[(i + 1) & 3];
             Vec edge = CENTRE.plus(out.scale(joined ? .5f : .422f + jitter(.068f)))
-                .offset(0, joined ? .087f : jitter(.11f), 0);
+                .offset(0, joined ? .087f : above ? .267f + jitter(.129f) : jitter(.11f), 0);
             Vec halfWidth = across.scale(joined ? .443f : .35f + jitter(.075f));
             foliage(corners[i], edge.minus(halfWidth), edge.plus(halfWidth), corners[(i + 1) & 3]);
             if (wall) {
@@ -216,15 +224,20 @@ final class WisteriaMesh {
             for (int j = 0; j < sprays; j++) {
                 float lateral = ((j + .5f + jitter(.34f)) / sprays - .5f) * .92f;
                 Vec start = CENTRE.plus(out.scale(.318f + jitter(.092f))).plus(across.scale(lateral))
-                    .offset(0, .105f + jitter(.084f), 0);
+                    .offset(0, above && !joined ? .25f + jitter(.167f) : .105f + jitter(.084f), 0);
                 Vec lean = out.scale((joined ? .175f : .259f) + jitter(.116f)).plus(across.scale(jitter(.158f)));
                 float drop = (joined ? .36f : .489f) + jitter(.173f);
-                if ((links & DOWN) != 0 && !joined && j == 1) {
+                if (below && !joined) {
+                    drop = .836f + jitter(.23f);
+                } else if ((links & DOWN) != 0 && !joined && j == 1) {
                     drop = .83f + jitter(.1f);
                 }
-                card(SPRAY, start, turn + jitter(.93f), .447f + jitter(.109f), drop, lean);
+                float spread = below && !joined ? .544f : .447f;
+                card(SPRAY, start, turn + jitter(.93f), spread + jitter(.109f), drop, lean);
             }
-            if (!enclosed) {
+            if (above && !joined) {
+                fanIntoNextRow(out, across, turn);
+            } else if (!enclosed) {
                 // Top sprays fan upwards at independent pitches and cross the cell edges.
                 // A second, flatter branch reaches across the gap to the next knot of leaves.
                 int tufts = covered && joined ? 1 : 3 + random.nextInt(2);
@@ -241,19 +254,50 @@ final class WisteriaMesh {
                 }
             }
 
-            int count = joined ? 1 + random.nextInt(2) : 2 + random.nextInt(2);
             if (enclosed && (links & DOWN) != 0) {
                 continue;
             }
+            int count = joined ? (tiers == 0 ? 1 + random.nextInt(2) : 1) : 2 + random.nextInt(2);
+            // Stagger the sequence for each branch and favour the middle length.
+            int first = random.nextInt(FLOWER_SEQUENCE.length);
             for (int j = 0; j < count; j++) {
                 float lateral = ((j + .5f + jitter(.35f)) / count - .5f) * .96f;
-                Vec top = CENTRE.plus(out.scale((joined ? .312f : .375f) + jitter(.102f)))
-                    .plus(across.scale(lateral)).offset(0, .063f + jitter(.072f), 0);
-                float length = (joined ? .61f : .786f) + jitter(.24f);
-                length = Math.min(top.y() + (grounded ? -.025f : .31f), length);
+                int size = FLOWER_SEQUENCE[(first + j) % FLOWER_SEQUENCE.length];
+                // Move some of the blooms up and down the outside of the mass. The seam
+                // between rows should never define a horizontal line of flower heads.
+                float y = above ? .99f + jitter(.318f) : below ? .563f + jitter(.264f) : .76f + jitter(.086f);
+                if (size == 2 && !above) {
+                    y = .86f + jitter(.084f);
+                }
+                float distance = joined ? .312f : (tiers == 0 ? .452f : .514f) - size * .041f;
+                if ((solid & DOWN) != 0 && size == 2 && y < 1.1f) {
+                    size = 1;
+                }
+                float length = FLOWER_LENGTHS[size];
+                y = Math.max(y, length + ((solid & DOWN) != 0 ? .02f : -.305f));
+                Vec top = CENTRE.plus(out.scale(distance + jitter(.076f)))
+                    .plus(across.scale(lateral)).withComponent(1, y);
                 Vec lean = out.scale(.045f + jitter(.077f)).plus(across.scale(jitter(.064f)));
                 flower(top, turn + jitter(.74f), length, lean);
+                if (tiers != 0 && !joined) {
+                    // A short leafy branch behind each exposed flower head ties it to the wood.
+                    Vec base = top.minus(out.scale(.255f)).offset(0, .09f, 0);
+                    Vec tip = out.scale(.33f).plus(across.scale(jitter(.215f)));
+                    card(SPRAY, base, turn + jitter(.58f), .383f, .312f + jitter(.112f), tip);
+                }
             }
+        }
+    }
+
+    private void fanIntoNextRow(Vec out, Vec across, float turn) {
+        // Instead of another flat roof, run leaves up through the neighbouring
+        // row. The downward sprays on that row intertwine with these ones.
+        for (int j = 0; j < 5; j++) {
+            float side = (j - 2) * .192f + jitter(.063f);
+            Vec base = CENTRE.plus(out.scale(.316f + jitter(.094f))).plus(across.scale(side))
+                .offset(0, .073f + jitter(.126f), 0);
+            Vec lean = out.scale(.247f + jitter(.107f)).plus(across.scale(jitter(.23f)));
+            card(SPRAY, base, turn + jitter(.81f), .52f + jitter(.091f), -.485f + jitter(.102f), lean);
         }
     }
 
@@ -261,7 +305,7 @@ final class WisteriaMesh {
         // Two crossed pairs, rotated by +/-22.5 degrees about the same hanging stem.
         for (int plane = 0; plane < 4; plane++) {
             float angle = turn + (float) ((plane - .5) * Math.PI / 4);
-            card(FLOWERS, top, angle, .076f + .206f * length, length, lean);
+            card(FLOWERS, top, angle, .098f + .152f * length, length, lean);
         }
     }
 

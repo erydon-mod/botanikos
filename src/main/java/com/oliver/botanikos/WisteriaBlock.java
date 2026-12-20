@@ -60,13 +60,23 @@ final class WisteriaBlock extends Block {
 
     // Only inspect the immediate neighbourhood, even after a large paste with updates disabled.
     static Layout survey(BlockState state, BlockView world, BlockPos pos) {
+        return survey(state, world, pos, true);
+    }
+
+    private static Layout survey(BlockState state, BlockView world, BlockPos pos, boolean includeTiers) {
         int links = 0, solid = 0, layers = 8;
+        Growth above = null, below = null;
         BlockPos.Mutable cursor = new BlockPos.Mutable();
         for (int i = 0; i < DIRECTIONS.length; i++) {
             Direction direction = DIRECTIONS[i];
             BlockState neighbor = PlantingSurface.outlineNeighbor(world, cursor.set(pos, direction));
             if (neighbor.getBlock() instanceof WisteriaBlock) {
                 links |= 1 << i;
+                if (direction == Direction.UP) {
+                    above = neighbor.get(GROWTH);
+                } else if (direction == Direction.DOWN) {
+                    below = neighbor.get(GROWTH);
+                }
             } else if (!neighbor.isAir()) {
                 boolean ground = direction == Direction.DOWN;
                 if (ground) {
@@ -78,7 +88,8 @@ final class WisteriaBlock extends Block {
                 }
             }
         }
-        boolean canopy = switch (state.get(GROWTH)) {
+        Growth growth = state.get(GROWTH);
+        boolean canopy = switch (growth) {
             case AUTO -> (links & WisteriaMesh.UP) == 0 || (links & WisteriaMesh.SIDES) != 0;
             case STEM -> false;
             case CANOPY -> true;
@@ -86,7 +97,35 @@ final class WisteriaBlock extends Block {
         int walls = solid & WisteriaMesh.SIDES;
         int bottom = (links & WisteriaMesh.DOWN) == 0 ? walls : sharedWalls(world, pos, cursor, walls, -1);
         int top = (links & WisteriaMesh.UP) == 0 ? walls : sharedWalls(world, pos, cursor, walls, 1);
-        return new Layout(links, solid, canopy, bottom, top, layers);
+        int tiers = 0;
+        if (includeTiers && canopy) {
+            if (continuesRow(world, pos, cursor, links, growth, above, 1)) {
+                tiers |= WisteriaMesh.UP;
+            }
+            if (continuesRow(world, pos, cursor, links, growth, below, -1)) {
+                tiers |= WisteriaMesh.DOWN;
+            }
+        }
+        return new Layout(links, solid, canopy, bottom, top, layers, tiers);
+    }
+
+    // A pair of parallel branches forms one canopy. A support post underneath a single
+    // span doesn't. Both pieces inspect the same shared edge, irrespective of flower colour.
+    private static boolean continuesRow(BlockView world, BlockPos pos, BlockPos.Mutable cursor, int links,
+                                        Growth growth, Growth other, int dy) {
+        if (other == null || other == Growth.STEM) {
+            return false;
+        }
+        if (growth == Growth.CANOPY && other == Growth.CANOPY) {
+            return true;
+        }
+        for (int bits = links & WisteriaMesh.SIDES; bits != 0; bits &= bits - 1) {
+            cursor.set(pos, DIRECTIONS[Integer.numberOfTrailingZeros(bits)]).move(0, dy, 0);
+            if (PlantingSurface.outlineNeighbor(world, cursor).getBlock() instanceof WisteriaBlock) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // The two halves of a stem bend towards a wall only if it continues across their joint.
@@ -103,7 +142,11 @@ final class WisteriaBlock extends Block {
         return shared;
     }
 
-    record Layout(int links, int solid, boolean canopy, int bottomWall, int topWall, int layers) {
+    record Layout(int links, int solid, boolean canopy, int bottomWall, int topWall, int layers, int tiers) {
+        Layout(int links, int solid, boolean canopy, int bottomWall, int topWall, int layers) {
+            this(links, solid, canopy, bottomWall, topWall, layers, 0);
+        }
+
         Layout(int links, int solid, boolean canopy) {
             this(links, solid, canopy, solid & WisteriaMesh.SIDES, solid & WisteriaMesh.SIDES, 8);
         }
@@ -111,7 +154,8 @@ final class WisteriaBlock extends Block {
 
     @Override
     public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-        Layout key = survey(state, world, pos);
+        // Neighbouring rows only affect the foliage, so picking can skip those checks.
+        Layout key = survey(state, world, pos, false);
         return OUTLINES.computeIfAbsent(key, WisteriaBlock::outline);
     }
 

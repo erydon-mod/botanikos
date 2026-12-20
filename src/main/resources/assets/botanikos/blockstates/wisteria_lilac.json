@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "growth=auto": { "model": "botanikos:block/wisteria_lilac" },
+    "growth=stem": { "model": "botanikos:block/wisteria_stem" },
+    "growth=canopy": { "model": "botanikos:block/wisteria_lilac_canopy" }
+  }
+}

@@ -1,7 +1,0 @@
-{
-  "variants": {
-    "growth=auto": { "model": "botanikos:block/wisteria" },
-    "growth=stem": { "model": "botanikos:block/wisteria_stem" },
-    "growth=canopy": { "model": "botanikos:block/wisteria_canopy" }
-  }
-}

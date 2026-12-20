@@ -1,3 +1,10 @@
+# Botanikos 1.0.6
+
+## Changed
+
+- Stacked rows of wisteria form one thicker canopy. Leaf sprays overlap across the join, and three lengths of flower cluster hang from different heights.
+- Lilac Wisteria and White Wisteria now use `botanikos:wisteria_lilac` and `botanikos:wisteria_white`. Test worlds using the old `botanikos:wisteria` and `botanikos:white_wisteria` IDs will need those plants replaced.
+
 # Botanikos 1.0.5
 
 ## Added
