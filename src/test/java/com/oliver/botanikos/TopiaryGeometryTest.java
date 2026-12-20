@@ -11,6 +11,7 @@ import net.minecraft.world.EmptyBlockView;
 
 public final class TopiaryGeometryTest {
     public static void main(String[] args) {
+        int mediumAndLargeQuads = 0;
         for (TopiaryForm form : TopiaryForm.values()) {
             for (TopiaryMesh.Species species : TopiaryMesh.Species.values()) {
                 Identifier id = new Identifier("botanikos", form.blockPath(species.name().toLowerCase(Locale.ROOT)));
@@ -18,33 +19,47 @@ public final class TopiaryGeometryTest {
                 check(plant.asItem() == Registries.ITEM.get(id) && plant.getStateManager().getStates().size() == 24, id.toString());
                 check(plant.canonicalBlock() == plant, "Unexpected legacy block " + id);
                 for (int size = 1; size <= 3; size++) {
-                    checkMesh(form, species, size);
+                    int quads = checkMesh(form, species, size);
+                    if (size > 1) {
+                        mediumAndLargeQuads += quads;
+                    }
                     for (int layers = 1; layers <= 8; layers++) {
                         checkOutline(plant, form, size, layers);
                     }
                 }
             }
         }
-        System.out.println("Topiary geometry passed for 18 meshes and 144 planted states.");
+        // The 12 medium and large meshes together baked 87,950 quads before the extra leaf layer.
+        check(mediumAndLargeQuads <= 87_950, "Topiary quad budget exceeded at " + mediumAndLargeQuads);
+        System.out.println("Topiary geometry passed for 18 meshes and 144 planted states. Medium and large crowns use "
+            + mediumAndLargeQuads + " baked quads in total.");
     }
 
-    private static void checkMesh(TopiaryForm form, TopiaryMesh.Species species, int size) {
+    private static int checkMesh(TopiaryForm form, TopiaryMesh.Species species, int size) {
         var cells = TopiaryMesh.build(size, species, form);
         check(cells.size() == size * size * size, "Missing mesh cells");
-        float widest = 0, top = 0, bottom = 0;
+        boolean smallYewSpire = species == TopiaryMesh.Species.YEW && form != TopiaryForm.BALL;
+        int shells = size > 1 ? 5 : smallYewSpire ? 4 : 3;
+        float[] tops = new float[shells];
+        float widest = 0, bottom = 0;
+        int quads = 0;
         boolean sprigs = false;
         for (int i = 0; i < cells.size(); i++) {
             for (var face : cells.get(i)) {
                 var n = face.normal();
                 check(Float.isFinite(n.dot(n)), "Invalid face normal in " + form + " " + size);
+                quads += face.doubleSided() ? 2 : 1;
+                check(face.shell() < shells, "Unexpected leaf layer");
                 sprigs |= face.sprig();
                 for (var vertex : new TopiaryMesh.Vertex[]{face.a(), face.b(), face.c(), face.d()}) {
                     var p = vertex.position();
                     check(vertex.u() >= 0 && vertex.u() <= 1 && vertex.v() >= 0 && vertex.v() <= 1, "UV outside sprite");
                     float y = p.y() + i / (size * size);
+                    if (face.shell() >= 0) {
+                        tops[face.shell()] = Math.max(tops[face.shell()], y);
+                    }
                     if (face.shell() == 0) {
                         widest = Math.max(widest, p.x() + i % size - size * 0.5f);
-                        top = Math.max(top, y);
                     } else if (face.stem()) {
                         bottom = Math.min(bottom, y);
                     }
@@ -52,8 +67,12 @@ public final class TopiaryGeometryTest {
             }
         }
         check(sprigs && bottom == -0.125f, "Missing shoots or stacking stem");
-        check(Math.abs(top - (size - TopiaryDimensions.CROWN_TOP_INSET)) < 0.0001, "Crown height");
+        check(Math.abs(tops[0] - (size - TopiaryDimensions.CROWN_TOP_INSET)) < 0.0001, "Crown height");
+        for (int layer = 1; layer < shells; layer++) {
+            check(tops[layer] > 0 && tops[layer] < tops[layer - 1], "Missing or coincident leaf layer " + layer);
+        }
         check(Math.abs(widest - form.radius(size)) < 0.01, "Crown width");
+        return quads;
     }
 
     private static void checkOutline(TopiaryBlock plant, TopiaryForm form, int size, int layers) {

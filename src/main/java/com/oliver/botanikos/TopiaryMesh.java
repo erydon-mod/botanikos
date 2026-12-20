@@ -17,20 +17,31 @@ final class TopiaryMesh {
 
     private enum Surface {
         OUTER(0, 1.0f, false),
-        MIDDLE(1, 0.76f, false),
-        DEEP(2, 0.61f, true),
-        INNER(3, 0.51f, true),
+        UNDERLEAVES(1, 0.88f, false),
+        MIDDLE(2, 0.76f, false, 8, 48),
+        DEEP(3, 0.61f, true),
+        INNER(4, 0.51f, false),
+        SMALL_MIDDLE(1, 0.76f, false, 20, 11),
+        SMALL_DEEP(2, 0.61f, true, 37, 26),
+        SMALL_INNER(3, 0.51f, true, 15, 43),
         SPRIG(-1, 1.0f, true),
         STEM(-2, 1.0f, false);
 
         final int shell;
         final float light;
         final boolean doubleSided;
+        final float offsetU, offsetV;
 
         Surface(int shell, float light, boolean doubleSided) {
+            this(shell, light, doubleSided, 0, 0);
+        }
+
+        Surface(int shell, float light, boolean doubleSided, int texelsU, int texelsV) {
             this.shell = shell;
             this.light = light;
             this.doubleSided = doubleSided;
+            this.offsetU = texelsU / 64.0f;
+            this.offsetV = texelsV / 64.0f;
         }
     }
 
@@ -71,13 +82,23 @@ final class TopiaryMesh {
         float deepInset = denseBox ? Math.min(0.126f, crown.radius * 0.229f) : Math.min(0.181f, crown.radius * 0.34f);
         // Keep a backing layer immediately behind the narrow shoulders and the turned-under rim.
         float spacing = crown.form == TopiaryForm.BALL ? 1.0f : denseBox ? 0.70f : 0.40f;
-        int middleDetail = denseBox ? Math.min(8, 2 * size + 4) : 2 * size + 4;
-        addShell(parts, size, crown, middleDetail, Surface.MIDDLE, middleInset * spacing);
-        addShell(parts, size, crown, Math.max(4, 2 * size), Surface.DEEP, deepInset * spacing);
-        if (size > 1 || (!denseBox && crown.form != TopiaryForm.BALL)) {
-            float innerInset = deepInset + (denseBox ? 0.097f : 0.116f);
-            addShell(parts, size, crown, 4, Surface.INNER, innerInset * spacing);
+        float innerInset = deepInset + (denseBox ? 0.097f : 0.116f);
+        if (size == 1) {
+            addShell(parts, size, crown, 6, Surface.SMALL_MIDDLE, middleInset * spacing);
+            addShell(parts, size, crown, 4, Surface.SMALL_DEEP, deepInset * spacing);
+            if (!denseBox && crown.form != TopiaryForm.BALL) {
+                addShell(parts, size, crown, 4, Surface.SMALL_INNER, innerInset * spacing);
+            }
+            return;
         }
+
+        // Three close leaf layers including the exterior. Turn the cutouts on each layer
+        // and shift only the middle one, so the atlas needs far fewer extra seam cuts.
+        addShell(parts, size, crown, 8, Surface.UNDERLEAVES, middleInset * spacing * 0.4f);
+        addShell(parts, size, crown, 8, Surface.MIDDLE, middleInset * spacing);
+        // The two darker backing shells only need one set of reverse faces between them.
+        addShell(parts, size, crown, 2 * size, Surface.DEEP, deepInset * spacing);
+        addShell(parts, size, crown, 4, Surface.INNER, innerInset * spacing);
     }
 
     private static void addShell(List<List<Face>> parts, int size, Crown crown,
@@ -166,7 +187,9 @@ final class TopiaryMesh {
                     b = d;
                     d = swap;
                 }
-                split(parts, size, List.of(a, b, c, d), axis, surface);
+                // The reverse face is visible through the crown. Mirror it to avoid matching cutouts head-on.
+                int projection = side < 0 && surface == Surface.DEEP ? axis + 3 : axis;
+                split(parts, size, List.of(a, b, c, d), projection, surface);
             }
         }
     }
@@ -395,7 +418,7 @@ final class TopiaryMesh {
                     for (Vertex vertex : polygon) {
                         local.add(project(vertex, x, y, z, projection, surface));
                     }
-                    if (surface == Surface.MIDDLE || surface == Surface.DEEP || surface == Surface.INNER) {
+                    if (surface.offsetU != 0 || surface.offsetV != 0) {
                         wrapTexture(part, local, surface);
                     } else {
                         triangulate(part, local, surface);
@@ -415,9 +438,10 @@ final class TopiaryMesh {
         }
         return switch (surface) {
             case OUTER -> new Vertex(position, u, v, vertex.tone);
-            case MIDDLE -> new Vertex(position, 1.0f - v + 0.3125f, u + 0.171875f, vertex.tone);
-            case DEEP -> new Vertex(position, v + 0.578125f, u + 0.40625f, vertex.tone);
-            case INNER -> new Vertex(position, 1.0f - u + 0.234375f, v + 0.671875f, vertex.tone);
+            case UNDERLEAVES -> new Vertex(position, 1 - u, 1 - v, vertex.tone);
+            case MIDDLE, SMALL_MIDDLE -> new Vertex(position, 1 - v + surface.offsetU, u + surface.offsetV, vertex.tone);
+            case DEEP, SMALL_DEEP -> new Vertex(position, v + surface.offsetU, u + surface.offsetV, vertex.tone);
+            case INNER, SMALL_INNER -> new Vertex(position, 1 - u + surface.offsetU, v + surface.offsetV, vertex.tone);
             case SPRIG, STEM -> new Vertex(position, vertex.u, vertex.v, vertex.tone);
         };
     }
