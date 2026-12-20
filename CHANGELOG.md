@@ -1,3 +1,9 @@
+# Botanikos 1.0.2
+
+## Fixed
+
+- Closed triangular gaps where a steep lawn meets a single Lawn Layer on top of another block. Existing lawns pick up the fix automatically.
+
 # Botanikos 1.0.1
 
 - Mod Menu now shows the full Botanikos name on the plaque. The Creative tab keeps its animated B and the help screen keeps its animated name plaque.

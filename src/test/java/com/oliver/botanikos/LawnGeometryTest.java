@@ -54,18 +54,18 @@ public final class LawnGeometryTest {
             }
         }
 
+        checkStackedCorners(plot);
         plot.set(8, 8, 8, 8);
         plot.ground[0] = Botanikos.MOWED_LAWN.getDefaultState();
         check(plot.survey(ORIGIN).mask() == 0, "Full block and eight layers");
-        plot.cap = layer(1);
+        plot.caps[1] = layer(1);
         check(plot.height(ORIGIN, 1, 0.5f) == 1, "One eighth above block boundary");
-        plot.cap = layer(2);
+        plot.caps[1] = layer(2);
         check(plot.height(ORIGIN, 1, 0.5f) == 1 + STEP, "Two eighths above block boundary");
         plot.ground[2] = layer(4);
         LawnSlope.Survey mixed = plot.survey(ORIGIN);
         check(mixed.covered(1) && (mixed.hiddenWalls() & LawnSlope.EAST) != 0
             && (mixed.mask() & LawnSlope.SE) != 0, "Stacked corner needs a closing wedge");
-        plot.cap = Blocks.AIR.getDefaultState();
         plot.set(6, 4, 6, 4);
         plot.north = Blocks.STONE_SLAB.getDefaultState().with(Properties.SLAB_TYPE, SlabType.TOP);
         int eastSeam = plot.survey(ORIGIN).lowerSeam(1, 6, 4);
@@ -77,7 +77,35 @@ public final class LawnGeometryTest {
         check(plot.height(ORIGIN, 1, 0.5f) == STEP, "No ramp against a wall");
         plot.ground[1] = Blocks.AIR.getDefaultState();
         check(plot.height(ORIGIN, 1, 0.5f) == 1f / 256, "Thin lawn skin");
-        System.out.println("Lawn seams passed for all height pairs, 4096 corners and stacked edges.");
+        System.out.println("Lawn seams passed for all height pairs, 4096 corners and 16384 stacked corners.");
+    }
+
+    private static void checkStackedCorners(Plot plot) {
+        // The lower block's wall is culled against a full neighbour. Its lip must
+        // never stick up above that neighbour's visible roof, even at a single tip.
+        BlockPos eastCap = ORIGIN.east().up();
+        for (int low = 1; low <= 8; low++) {
+            for (int high = 9; high <= 16; high++) {
+                for (int south = 1; south <= 16; south++) {
+                    for (int diagonal = 1; diagonal <= 16; diagonal++) {
+                        plot.set(low, high, south, diagonal);
+                        float left = plot.height(ORIGIN, 1, 1);
+                        float right = 1 + plot.height(eastCap, 0, 1);
+                        if (left > right) {
+                            throw new AssertionError("Exposed lawn lip at " + low + "/" + high + "/"
+                                + south + "/" + diagonal + ": " + left + " > " + right);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Both full-height neighbours share the low tip. The two-layer step
+        // must still meet the rising bevel in the middle of the east edge.
+        plot.set(8, 10, 8, 9);
+        plot.ground[0] = Botanikos.MOWED_LAWN.getDefaultState();
+        check(plot.height(ORIGIN, 1, 1) == 1 && plot.height(ORIGIN.south(), 1, 0) == 1, "Shared stacked tip");
+        check(plot.height(ORIGIN, 1, 0.5f) == 1 + STEP, "Keep the uphill bevel beside a thin cap");
     }
 
     private static BlockState layer(int height) {
@@ -92,14 +120,19 @@ public final class LawnGeometryTest {
 
     private static final class Plot implements BlockView {
         final BlockState[] ground = new BlockState[4];
-        BlockState cap = Blocks.AIR.getDefaultState();
+        final BlockState[] caps = new BlockState[4];
         BlockState north;
 
         void set(int a, int b, int c, int d) {
-            ground[0] = layer(a);
-            ground[1] = layer(b);
-            ground[2] = layer(c);
-            ground[3] = layer(d);
+            column(0, a);
+            column(1, b);
+            column(2, c);
+            column(3, d);
+        }
+
+        private void column(int index, int height) {
+            ground[index] = height > 8 ? Botanikos.MOWED_LAWN.getDefaultState() : layer(height);
+            caps[index] = height > 8 ? layer(height - 8) : Blocks.AIR.getDefaultState();
         }
 
         int layers(BlockPos pos) {
@@ -119,7 +152,7 @@ public final class LawnGeometryTest {
             if (north != null && pos.getX() == 0 && pos.getZ() == -1 && pos.getY() == 0) return north;
             int index = (pos.getX() & 1) + 2 * (pos.getZ() & 1);
             if (pos.getY() == 0) return ground[index];
-            return pos.getY() == 1 && index == 1 ? cap : Blocks.AIR.getDefaultState();
+            return pos.getY() == 1 ? caps[index] : Blocks.AIR.getDefaultState();
         }
 
         public int getHeight() { return 384; }

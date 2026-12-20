@@ -134,7 +134,17 @@ final class LawnSlope {
             }
             return bit;
         }
-        return high >= layers + 2 ? bit << 8 : 0;
+        if (high < layers + 2) {
+            return 0;
+        }
+        // A one-layer cap sees air above the exposed full lawn and slopes
+        // almost to its base. A taller column at the same corner mustn't lift
+        // the full lawn past that cap: the shared base wall is already hidden.
+        if (layers == FULL_HEIGHT && (lawnHeight(a) == FULL_HEIGHT + 1
+                || lawnHeight(b) == FULL_HEIGHT + 1 || lawnHeight(c) == FULL_HEIGHT + 1)) {
+            return 0;
+        }
+        return bit << 8;
     }
 
     private static int supportHeight(int column, int layers) {
