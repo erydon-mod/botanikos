@@ -13,9 +13,7 @@ work separate. Explain commits, pushes and their results briefly.
 1. Confirm the checkout, branch, upstream and account. Fetch and check for
    divergence. Review the working tree and the entire outgoing change.
 2. Check `gradle.properties`, `build.gradle`, the README and the current CI
-   workflow. Advance the patch version once per push of new mod work unless
-   the user specifies otherwise. Count an existing bump once. Keep the README
-   and changelog current.
+   workflow. Follow the version rule below. Keep the README and changelog current.
 3. Run the relevant checks. For delivery, use Java 17 and
    `./gradlew check verifyTopiaryMigration` or the Windows wrapper. The server
    tests use a disposable world. Report visual checks separately from tests.
@@ -33,24 +31,14 @@ separate approval for rewriting history, deleting refs, merging pull requests,
 publishing releases, changing repository settings or installing into any
 profile outside the Botanikos workflow below.
 
-## Building and installing Botanikos on Windows
+## Mod versions and test JARs
 
-When creating a new Botanikos JAR for the owner, back up the outgoing JAR
-and install the new one in CurseForge 1.20.1 v3 as part of the same task.
-This installation is authorised unless the user requests a build only or
-specifies another destination. Routine checks and CI leave the profile alone.
+Use exactly three numeric parts (`n.n.x`) for all mod versions, including tests. Never add a fourth number. Normally increment only the third (patch) number for a new version. Bump the patch once per push of new mod commits unless the owner specifies otherwise. A bump already included in that work counts.
 
-- Backup folder `%USERPROFILE%\Erydon Files\JARs\Botanikos`
-- Active mods folder `%USERPROFILE%\curseforge\minecraft\Instances\1.20.1 v3\mods`
+For requested builds on the owner’s PC, use the local Collection guide for paths and checks. Routine validation and CI leave the live profile alone.
 
-1. Wait for the build and checks to pass. Verify the finished remapped JAR's
-   mod ID, version and Minecraft target against the requested build and profile.
-2. Before replacing an installed Botanikos JAR, copy it to the backup folder
-   and verify its SHA-256 against the original. Reuse an identical backup.
-   If a backup with the same name has a different hash, keep both under
-   distinct names. Stop before replacement if the backup cannot be verified.
-3. Install the verified JAR in the active mods folder. Confirm exactly one
-   Botanikos JAR is active and its SHA-256 matches the build. Preserve all
-   other mods, saves, options and resource packs.
-4. Report the installed version and the backup location. Launch Minecraft
-   only when requested.
+1. Check the remapped JAR’s ID, version, Minecraft target and dependencies. Archive every verified new JAR in `Erydon Files/JARs/Botanikos`. Preserve the outgoing JAR there before replacement. Verify each copy by SHA-256 and never overwrite a different build.
+2. Install compatible test builds in CurseForge `1.20.1 v3/mods` by default with Minecraft closed, unless the owner requests a build only or another destination. Preserve other mods, worlds, settings and packs.
+3. For installs, confirm exactly one active copy. Verify the archive and any installed copy against the build’s SHA-256. Then remove this task’s staging files and duplicate JARs in `build/libs`. Keep dependencies and unrelated outputs.
+
+On Windows the archive is `%USERPROFILE%\Erydon Files\JARs\Botanikos` and the active folder is `%USERPROFILE%\curseforge\minecraft\Instances\1.20.1 v3\mods`. Reuse identical backups. Keep both files under distinct names if hashes differ. Stop before replacement if the backup cannot be verified. Report the installed version and archive location. Launch Minecraft only when requested.
