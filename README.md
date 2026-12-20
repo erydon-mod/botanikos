@@ -1,4 +1,4 @@
-# Botanikos 1.0.6
+# Botanikos 1.0.7
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
@@ -22,9 +22,9 @@ Place **Boxwood Hedge** (`botanikos:box_edging`) or **Yew Hedge** (`botanikos:ye
 
 Stack a second piece to make a two-block-high hedge. The low edging meets the taller hedge in a single rise with a rounded end and protruding leaves. Each further piece adds one block, up to the world's build height. A piece left on its own vertically returns to half height. Players can walk through the hedge and select it by its outline.
 
-Place the hedge directly on layered ground to seat it at that height. Pieces at the same seating height join. When the groundwork changes height, each run ends in a rounded cap.
+Place the hedge directly on layered ground. A run follows rises and falls of up to two eighths of a block per step, including the step from a full block to a thin layer on the next level. Steeper changes leave rounded ends. Stack matching pieces to carry the slope along the top of a taller hedge.
 
-A single piece forms a circular column. Stack pieces in the same spot to make a taller round column. Adjacent pieces at the same height can still form a continuous hedge.
+A single piece forms a circular column. Stack pieces in the same spot to make a taller round column. Adjacent pieces within reach join the run.
 
 ### Topiary
 
@@ -76,7 +76,7 @@ To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./g
 
 The build checks wisteria connections and mesh reuse, topiary meshes and selection outlines, lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat verifyWisteria` for a breakdown of the geometry used in sample vine layouts. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
 
-Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server tests use a disposable Fabric GameTest world. They check that you can select a wisteria stem over a low layer and that medium and large topiary survive conversion and reloading across a chunk boundary. The report is in `build/test-results/topiary-migration/result.xml`.
+Run `gradlew.bat verifyHedgeSlopes` to check sloping hedge joins, texture alignment, selection and mesh reuse. Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server tests use a disposable Fabric GameTest world. They check that hedges follow changes to the ground, that you can select a raised hedge edge and a wisteria stem over a low layer, and that medium and large topiary survive conversion and reloading across a chunk boundary. The report is in `build/test-results/topiary-migration/result.xml`.
 
 If a sync service locks the build folder, set `-PbotanikosBuildDir=<local output directory>` to keep generated files outside the synced repository.
 

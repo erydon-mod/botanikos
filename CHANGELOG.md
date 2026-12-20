@@ -1,3 +1,10 @@
+# Botanikos 1.0.7
+
+## Changed
+
+- Boxwood and yew hedges follow gentle slopes, including bends and steps across full blocks. Adjacent pieces join across height differences of up to two eighths of a block. Taller hedges follow the same slope when stacked.
+- On hedges built before 1.0.7, replace any upper pieces that still sit level above a sloping base, working from the bottom up.
+
 # Botanikos 1.0.6
 
 ## Changed

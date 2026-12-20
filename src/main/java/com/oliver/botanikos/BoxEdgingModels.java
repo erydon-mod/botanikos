@@ -79,11 +79,7 @@ final class BoxEdgingModels {
         return BoxEdgingMesh.profileKey(BoxEdgingBlock.connectionMask(state), state.get(BoxEdgingBlock.AXIS) == Direction.Axis.X);
     }
 
-    private static int neighborProfile(BlockState state, Block block) {
-        return state.isOf(block) ? profile(state) : BoxEdgingMesh.NO_CONTACT;
-    }
-
-    private static final class EdgingModel extends ForwardingBakedModel {
+    static final class EdgingModel extends ForwardingBakedModel {
         private final AtlasMeshes meshes;
         private final List<BakedQuad> inventory;
 
@@ -138,41 +134,35 @@ final class BoxEdgingModels {
                 return;
             }
             boolean tall = state.get(BoxEdgingBlock.TALL);
-            int key = profile(state);
-            emitEdging(world, pos, context, key, tall, state.get(BoxEdgingBlock.LAYERS));
+            emitEdging(pos, context, BoxEdgingBlock.survey(state, world, pos), tall, state.get(BoxEdgingBlock.LAYERS));
         }
 
-        private void emitEdging(BlockRenderView world, BlockPos pos, RenderContext context, int key,
-                               boolean tall, int layers) {
+        private void emitEdging(BlockPos pos, RenderContext context, BoxEdgingBlock.Layout run, boolean tall, int layers) {
+            int key = run.key();
+            HedgeSlope bend = run.bend();
             QuadEmitter emitter = context.getEmitter();
             int phaseIndex = BoxEdgingMesh.phaseIndex(pos.getX(), pos.getY(), pos.getZ());
             RenderContext.QuadTransform phase = meshes.phases[phaseIndex];
             if (!tall) {
-                Parts parts = meshes.parts(key, false, layers, 0, 0);
+                Parts parts = meshes.parts(key, false, layers, 0, 0, bend);
                 meshes.emit(parts.body, emitter, phase);
                 meshes.emit(parts.roof, emitter, phase);
                 if (layers < 8 || !context.isFaceCulled(Direction.DOWN)) {
                     meshes.emit(parts.bottom, emitter, phase);
                 }
-                AccentMeshes accents = meshes.accents(new AccentKey(key, false, layers, 0, 0, key, null, phaseIndex));
+                AccentMeshes accents = meshes.accents(new AccentKey(key, false, layers, 0, 0, key, null, phaseIndex, bend));
                 accents.walls.outputTo(emitter);
                 accents.roof.outputTo(emitter);
                 return;
             }
-            BlockPos.Mutable cursor = new BlockPos.Mutable();
-            Block block = meshes.style.block;
-            int shorter = shorterNeighbors(world, pos.getX(), pos.getY(), pos.getZ(), key, cursor, block);
-            int above = neighborProfile(world.getBlockState(cursor.set(pos, Direction.UP)), block);
-            int below = neighborProfile(world.getBlockState(cursor.set(pos, Direction.DOWN)), block);
-            int belowShorter = below == BoxEdgingMesh.NO_CONTACT ? 0
-                : shorterNeighbors(world, pos.getX(), pos.getY() - 1, pos.getZ(), below, cursor, block);
+            int shorter = run.shorter(), above = run.above(), below = run.below(), belowShorter = run.belowShorter();
             int visible = BoxEdgingFootprint.stepProfile(key, below, belowShorter);
             int borrowed = visible & ~key & 15;
             int roundedBase = belowShorter & ~key;
             int roundedTop = roundedBase | shorter;
             BoxEdgingMesh.Profile covering = above == BoxEdgingMesh.NO_CONTACT ? null : new BoxEdgingMesh.Profile(
                 BoxEdgingFootprint.stepProfile(above, key, shorter), shorter & ~above);
-            Parts parts = meshes.parts(visible, true, layers, roundedBase, roundedTop);
+            Parts parts = meshes.parts(visible, true, layers, roundedBase, roundedTop, bend);
             meshes.emit(parts.body, emitter, phase);
             for (int side = 0; side < SIDES.length; side++) {
                 int bit = 1 << side;
@@ -189,23 +179,23 @@ final class BoxEdgingModels {
                     meshes.emit(port.upper, emitter, phase);
                 }
             }
-            boolean roofVisible = covering != null || !context.isFaceCulled(Direction.UP);
+            boolean roofVisible = covering != null || layers < 8 || bend != HedgeSlope.FLAT || !context.isFaceCulled(Direction.UP);
             if (covering != null) {
                 meshes.emit(parts.upperWalls, emitter, phase);
                 meshes.emitContact(emitter, phase, new Contact(new BoxEdgingMesh.Profile(visible, roundedTop),
-                    covering, true, layers));
+                    covering, true, layers, bend));
             } else if (roofVisible) {
                 meshes.emit(parts.roof, emitter, phase);
             }
             if (below != BoxEdgingMesh.NO_CONTACT) {
                 meshes.emit(parts.lowerWalls, emitter, phase);
                 meshes.emitContact(emitter, phase, new Contact(new BoxEdgingMesh.Profile(visible, roundedBase),
-                    new BoxEdgingMesh.Profile(below, belowShorter), false, layers));
+                    new BoxEdgingMesh.Profile(below, belowShorter), false, layers, bend));
             } else if (layers < 8 || !context.isFaceCulled(Direction.DOWN)) {
                 meshes.emit(parts.bottom, emitter, phase);
             }
             AccentMeshes accents = meshes.accents(new AccentKey(visible, true, layers, roundedBase, roundedTop,
-                key, covering, phaseIndex));
+                key, covering, phaseIndex, bend));
             accents.walls.outputTo(emitter);
             if (roofVisible) {
                 accents.roof.outputTo(emitter);
@@ -213,22 +203,7 @@ final class BoxEdgingModels {
         }
     }
 
-    private static int shorterNeighbors(BlockRenderView world, int x, int y, int z, int key, BlockPos.Mutable cursor,
-                                        Block block) {
-        int shorter = 0;
-        for (int side = 0; side < SIDES.length; side++) {
-            int bit = 1 << side;
-            if ((key & bit) != 0) {
-                BlockState adjacent = world.getBlockState(cursor.set(x, y, z).move(SIDES[side]));
-                if (adjacent.isOf(block) && !adjacent.get(BoxEdgingBlock.TALL)) {
-                    shorter |= bit;
-                }
-            }
-        }
-        return shorter;
-    }
-
-    private static final class AtlasMeshes {
+    static final class AtlasMeshes {
         private final Style style;
         private final Sprite leaves;
         private final Sprite sprigs;
@@ -238,9 +213,9 @@ final class BoxEdgingModels {
         private final Renderer renderer = RendererAccess.INSTANCE.getRenderer();
         private final RenderMaterial material = renderer == null ? null : renderer.materialFinder()
             .blendMode(BlendMode.CUTOUT_MIPPED).ambientOcclusion(TriState.FALSE).find();
-        private final Map<Integer, Parts> parts = new ConcurrentHashMap<>();
+        private final Cache<PartKey, Parts> parts = CacheBuilder.newBuilder().maximumSize(384).build();
         private final Map<Integer, VanillaFaces> fallback = new ConcurrentHashMap<>();
-        private final Map<Contact, Mesh> contact = new ConcurrentHashMap<>();
+        private final Cache<Contact, Mesh> contact = CacheBuilder.newBuilder().maximumSize(512).build();
         private final Cache<AccentKey, AccentMeshes> accents = CacheBuilder.newBuilder().maximumSize(192).build();
 
         AtlasMeshes(Style style, Sprite leaves, Sprite sprigs, Sprite sheet) {
@@ -252,32 +227,33 @@ final class BoxEdgingModels {
             phases = phases(canopy);
         }
 
-        Parts parts(int key, boolean tall, int layers, int roundedBase, int roundedTop) {
-            int index = ((key * 2 + (tall ? 1 : 0)) * 8 + layers - 1) * 256 + (roundedBase & 15) * 16 + (roundedTop & 15);
-            Parts existing = parts.get(index);
+        Parts parts(int key, boolean tall, int layers, int roundedBase, int roundedTop, HedgeSlope bend) {
+            var index = new PartKey(key, tall, layers, roundedBase, roundedTop, bend);
+            Parts existing = parts.getIfPresent(index);
             if (existing != null) {
                 return existing;
             }
             BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(key, tall, roundedBase, roundedTop);
-            Parts baked = new Parts(mesh(geometry.body(), layers, tall), mesh(geometry.roof(), layers, tall),
-                mesh(geometry.bottom(), layers, tall), mesh(geometry.upperWalls(), layers, tall),
-                mesh(geometry.lowerWalls(), layers, tall), geometry.ports().stream()
-                .map(port -> new PortMeshes(mesh(port.raised(), layers, tall), mesh(port.full(), layers, tall),
-                    mesh(port.upper(), layers, tall), mesh(port.lower(), layers, tall))).toList());
-            Parts shared = parts.size() < 384 ? parts.putIfAbsent(index, baked) : null;
+            Parts baked = new Parts(mesh(geometry.body(), layers, bend), mesh(geometry.roof(), layers, bend),
+                mesh(geometry.bottom(), layers, bend), mesh(geometry.upperWalls(), layers, bend),
+                mesh(geometry.lowerWalls(), layers, bend), geometry.ports().stream()
+                .map(port -> new PortMeshes(mesh(port.raised(), layers, bend), mesh(port.full(), layers, bend),
+                    mesh(port.upper(), layers, bend), mesh(port.lower(), layers, bend))).toList());
+            Parts shared = parts.asMap().putIfAbsent(index, baked);
             return shared == null ? baked : shared;
         }
 
         VanillaFaces fallback(int key, boolean tall, int layers) {
             return fallback.computeIfAbsent((key * 2 + (tall ? 1 : 0)) * 8 + layers - 1, id -> {
+                HedgeSlope bend = HedgeSlope.FLAT;
                 BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(key, tall);
-                List<BakedQuad> quads = new ArrayList<>(bake(BoxEdgingMesh.seat(geometry.body(), layers, tall), false));
-                quads.addAll(bake(BoxEdgingMesh.seat(geometry.upperWalls(), layers, tall), false));
-                quads.addAll(bake(BoxEdgingMesh.seat(geometry.lowerWalls(), layers, tall), false));
+                List<BakedQuad> quads = new ArrayList<>(bake(BoxEdgingMesh.seat(geometry.body(), layers, bend), false));
+                quads.addAll(bake(BoxEdgingMesh.seat(geometry.upperWalls(), layers, bend), false));
+                quads.addAll(bake(BoxEdgingMesh.seat(geometry.lowerWalls(), layers, bend), false));
                 BoxEdgingMesh.Accents accents = BoxEdgingMesh.accents(key, tall, 0, 0, key, null, 0, style.species);
-                quads.addAll(bake(BoxEdgingMesh.seat(accents.walls(), layers, tall), false));
-                List<BakedQuad> roof = new ArrayList<>(bake(BoxEdgingMesh.seat(geometry.roof(), layers, tall), false));
-                roof.addAll(bake(BoxEdgingMesh.seat(accents.roof(), layers, tall), false));
+                quads.addAll(bake(BoxEdgingMesh.seat(accents.walls(), layers, bend), false));
+                List<BakedQuad> roof = new ArrayList<>(bake(BoxEdgingMesh.seat(geometry.roof(), layers, bend), false));
+                roof.addAll(bake(BoxEdgingMesh.seat(accents.roof(), layers, bend), false));
                 roof = List.copyOf(roof);
                 if (!tall) {
                     quads.addAll(roof);
@@ -285,11 +261,11 @@ final class BoxEdgingModels {
                 }
                 List<List<BakedQuad>> ends = new ArrayList<>(4);
                 for (BoxEdgingMesh.Port port : geometry.ports()) {
-                    List<BakedQuad> end = new ArrayList<>(bake(BoxEdgingMesh.seat(port.raised(), layers, tall), false));
-                    end.addAll(bake(BoxEdgingMesh.seat(port.upper(), layers, tall), false));
+                    List<BakedQuad> end = new ArrayList<>(bake(BoxEdgingMesh.seat(port.raised(), layers, bend), false));
+                    end.addAll(bake(BoxEdgingMesh.seat(port.upper(), layers, bend), false));
                     ends.add(List.copyOf(end));
                 }
-                List<BakedQuad> bottom = bake(BoxEdgingMesh.seat(geometry.bottom(), layers, tall), false);
+                List<BakedQuad> bottom = bake(BoxEdgingMesh.seat(geometry.bottom(), layers, bend), false);
                 if (layers < 8) {
                     quads.addAll(bottom);
                     bottom = List.of();
@@ -305,8 +281,8 @@ final class BoxEdgingModels {
             }
             BoxEdgingMesh.Accents geometry = BoxEdgingMesh.accents(key.profile, key.tall, key.roundedBase,
                 key.roundedTop, key.links, key.covering, key.phase, style.species);
-            AccentMeshes baked = new AccentMeshes(mesh(geometry.walls(), key.layers, key.tall),
-                mesh(geometry.roof(), key.layers, key.tall));
+            AccentMeshes baked = new AccentMeshes(mesh(geometry.walls(), key.layers, key.bend),
+                mesh(geometry.roof(), key.layers, key.bend));
             AccentMeshes shared = accents.asMap().putIfAbsent(key, baked);
             return shared == null ? baked : shared;
         }
@@ -326,12 +302,10 @@ final class BoxEdgingModels {
 
         void emitContact(QuadEmitter emitter, RenderContext.QuadTransform phase, Contact join) {
             if (!join.owned.equals(join.neighbor)) {
-                Mesh existing = contact.get(join);
+                Mesh existing = contact.getIfPresent(join);
                 if (existing == null) {
-                    Mesh baked = mesh(BoxEdgingMesh.contact(join.owned, join.neighbor, join.top), join.layers, true);
-                    if (contact.size() < 512) {
-                        existing = contact.putIfAbsent(join, baked);
-                    }
+                    Mesh baked = mesh(BoxEdgingMesh.contact(join.owned, join.neighbor, join.top), join.layers, join.bend);
+                    existing = contact.asMap().putIfAbsent(join, baked);
                     if (existing == null) {
                         existing = baked;
                     }
@@ -340,10 +314,10 @@ final class BoxEdgingModels {
             }
         }
 
-        private Mesh mesh(List<BoxEdgingMesh.Face> faces, int layers, boolean tall) {
+        private Mesh mesh(List<BoxEdgingMesh.Face> faces, int layers, HedgeSlope bend) {
             MeshBuilder builder = renderer.meshBuilder();
             QuadEmitter emitter = builder.getEmitter();
-            for (BoxEdgingMesh.Face face : BoxEdgingMesh.seat(faces, layers, tall)) {
+            for (BoxEdgingMesh.Face face : BoxEdgingMesh.seat(faces, layers, bend)) {
                 Sprite sprite = face.sprig() ? sprigs : canopy;
                 TopiaryMesh.Vec normal = face.normal();
                 meshFace(emitter, sprite, normal, face.projection(), face.a(), face.b(), face.c(), face.d());
@@ -431,8 +405,11 @@ final class BoxEdgingModels {
         }
     }
 
-    private record Style(Block block, TopiaryMesh.Species species, SpriteIdentifier leaves, SpriteIdentifier sprigs,
-                         SpriteIdentifier repeat) {
+    record Style(Block block, TopiaryMesh.Species species, SpriteIdentifier leaves, SpriteIdentifier sprigs,
+                 SpriteIdentifier repeat) {
+    }
+
+    private record PartKey(int profile, boolean tall, int layers, int roundedBase, int roundedTop, HedgeSlope bend) {
     }
 
     private record Parts(Mesh body, Mesh roof, Mesh bottom, Mesh upperWalls, Mesh lowerWalls, List<PortMeshes> ports) {
@@ -445,13 +422,13 @@ final class BoxEdgingModels {
     }
 
     private record AccentKey(int profile, boolean tall, int layers, int roundedBase, int roundedTop, int links,
-                             BoxEdgingMesh.Profile covering, int phase) {
+                             BoxEdgingMesh.Profile covering, int phase, HedgeSlope bend) {
     }
 
     private record VanillaFaces(List<BakedQuad> body, List<BakedQuad> roof, List<BakedQuad> bottom,
                                 List<List<BakedQuad>> ends) {
     }
 
-    private record Contact(BoxEdgingMesh.Profile owned, BoxEdgingMesh.Profile neighbor, boolean top, int layers) {
+    private record Contact(BoxEdgingMesh.Profile owned, BoxEdgingMesh.Profile neighbor, boolean top, int layers, HedgeSlope bend) {
     }
 }

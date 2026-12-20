@@ -14,7 +14,7 @@ import static com.oliver.botanikos.BoxEdgingFootprint.*;
 final class BoxEdgingMesh {
     static final int NO_CONTACT = -1;
     static final int REPEAT = 6;
-    static final int PROJECTIONS = 18;
+    static final int PROJECTIONS = 27;
     private static final int CURVE_STEPS = 14;
     private static final float EPSILON = 0.000001f;
     private static final int SHOOT_DENSITY = 4;
@@ -68,6 +68,13 @@ final class BoxEdgingMesh {
     static List<Face> build(int mask, boolean xAxis, boolean tall, int shorterNeighbors,
                             int aboveProfile, int belowProfile, int belowShorterNeighbors, int layers,
                             int worldX, int worldY, int worldZ, TopiaryMesh.Species species) {
+        return build(mask, xAxis, tall, shorterNeighbors, aboveProfile, belowProfile, belowShorterNeighbors,
+            layers, worldX, worldY, worldZ, species, 0);
+    }
+
+    static List<Face> build(int mask, boolean xAxis, boolean tall, int shorterNeighbors,
+                            int aboveProfile, int belowProfile, int belowShorterNeighbors, int layers,
+                            int worldX, int worldY, int worldZ, TopiaryMesh.Species species, int slope) {
         int key = profileKey(mask, xAxis);
         int visible = tall ? stepProfile(key, belowProfile, belowShorterNeighbors) : key;
         int upper = tall && aboveProfile != NO_CONTACT ? stepProfile(aboveProfile, key, shorterNeighbors) : NO_CONTACT;
@@ -106,7 +113,7 @@ final class BoxEdgingMesh {
             phaseIndex(worldX, worldY, worldZ), species);
         faces.addAll(accents.walls);
         faces.addAll(accents.roof);
-        return seat(faces, layers, tall);
+        return seat(faces, layers, HedgeSlope.of(key, slope, lower, lower < 0 ? 0 : slope, false));
     }
 
     static int phaseIndex(int x, int y, int z) {
@@ -124,7 +131,7 @@ final class BoxEdgingMesh {
     static int tileU(int projection, int x, int y, int z) {
         int axis = projection % 9;
         int u = axis < 6 ? x : z;
-        int v = axis < 3 ? z : -y - (projection < 9 ? 1 : 0);
+        int v = axis < 3 ? z : -y - wallPage(projection) - 1;
         return Math.floorMod(switch (axis % 3) {
             case 1 -> -v - 1;
             case 2 -> v;
@@ -135,7 +142,7 @@ final class BoxEdgingMesh {
     static int tileV(int projection, int x, int y, int z) {
         int axis = projection % 9;
         int u = axis < 6 ? x : z;
-        int v = axis < 3 ? z : -y - (projection < 9 ? 1 : 0);
+        int v = axis < 3 ? z : -y - wallPage(projection) - 1;
         return Math.floorMod(switch (axis % 3) {
             case 1 -> u;
             case 2 -> -u - 1;
@@ -264,15 +271,19 @@ final class BoxEdgingMesh {
         return result;
     }
 
-    static List<Face> seat(List<Face> faces, int layers, boolean tall) {
-        if (layers == 8) {
+    private static int wallPage(int projection) {
+        return projection < 9 ? 0 : projection < 18 ? -1 : 1;
+    }
+
+    static List<Face> seat(List<Face> faces, int layers, HedgeSlope slope) {
+        if (layers == 8 && slope == HedgeSlope.FLAT) {
             return List.copyOf(faces);
         }
         float offset = (layers - 8) * 0.125f;
         List<Face> result = new ArrayList<>(faces.size());
         for (Face face : faces) {
-            List<TopiaryMesh.Vertex> vertices = List.of(seat(face.a, offset, tall), seat(face.b, offset, tall),
-                seat(face.c, offset, tall), seat(face.d, offset, tall));
+            List<TopiaryMesh.Vertex> vertices = List.of(seat(face.a, offset, slope), seat(face.b, offset, slope),
+                seat(face.c, offset, slope), seat(face.d, offset, slope));
             if (face.sprig || face.projection < 3) {
                 emitPolygon(result, vertices, face.sprig, face.doubleSided, face.projection);
             } else {
@@ -282,9 +293,9 @@ final class BoxEdgingMesh {
         return List.copyOf(result);
     }
 
-    private static TopiaryMesh.Vertex seat(TopiaryMesh.Vertex vertex, float offset, boolean tall) {
+    private static TopiaryMesh.Vertex seat(TopiaryMesh.Vertex vertex, float offset, HedgeSlope slope) {
         TopiaryMesh.Vec p = vertex.position();
-        float y = p.y() + (tall && p.y() > 0.5f ? offset * (2 - 2 * p.y()) : offset);
+        float y = slope.height(p.x(), p.y(), p.z(), offset);
         return new TopiaryMesh.Vertex(p.withComponent(1, y), vertex.u(), vertex.v(), vertex.tone());
     }
 
@@ -295,18 +306,20 @@ final class BoxEdgingMesh {
             low = Math.min(low, vertex.position().y());
             high = Math.max(high, vertex.position().y());
         }
-        if (low < 0 && high > 0 && vertices.size() == 4) {
-            seatWall(faces, List.of(vertices.get(0), vertices.get(1), vertices.get(2)), face);
-            seatWall(faces, List.of(vertices.get(0), vertices.get(2), vertices.get(3)), face);
-        } else if (low < 0 && high > 0) {
-            seatWallPage(faces, clipCard(vertices, 1, 0, false), face, true);
-            seatWallPage(faces, clipCard(vertices, 1, 0, true), face, false);
-        } else {
-            seatWallPage(faces, vertices, face, high <= 0);
+        // Only split where the projected wall crosses a tile. A rise from 8/8 to 1/8
+        // can put the top just inside the next tile even when the base is level.
+        if (low < 0 && high > 0) {
+            seatWallPage(faces, clipCard(vertices, 1, 0, false), face, -1);
+            vertices = clipCard(vertices, 1, 0, true);
         }
+        if (low < 1 && high > 1) {
+            seatWallPage(faces, clipCard(vertices, 1, 1, true), face, 1);
+            vertices = clipCard(vertices, 1, 1, false);
+        }
+        seatWallPage(faces, vertices, face, high <= 0 ? -1 : low >= 1 ? 1 : 0);
     }
 
-    private static void seatWallPage(List<Face> faces, List<TopiaryMesh.Vertex> vertices, Face face, boolean below) {
+    private static void seatWallPage(List<Face> faces, List<TopiaryMesh.Vertex> vertices, Face face, int page) {
         Layer layer = Layer.values()[face.projection % 3];
         List<TopiaryMesh.Vertex> projected = new ArrayList<>(vertices.size());
         for (TopiaryMesh.Vertex vertex : vertices) {
@@ -315,10 +328,19 @@ final class BoxEdgingMesh {
                 case MIDDLE -> vertex.v();
                 case INNER -> 1 - vertex.v();
             };
-            float v = (below ? 0 : 1) - vertex.position().y();
+            float v = (page + 1) - vertex.position().y();
             projected.add(texture(vertex.position(), u, v, vertex.tone(), layer));
         }
-        emitPolygon(faces, projected, false, face.doubleSided, face.projection + (below ? 9 : 0));
+        int projection = face.projection + (page < 0 ? 9 : page > 0 ? 18 : 0);
+        // Clipping a corner off a wall leaves a convex pentagon. Keep the first
+        // four vertices as a quad instead of spending a quad on every triangle.
+        if (projected.size() == 5) {
+            emitPolygon(faces, projected.subList(0, 4), false, face.doubleSided, projection);
+            emitPolygon(faces, List.of(projected.get(0), projected.get(3), projected.get(4)),
+                false, face.doubleSided, projection);
+        } else {
+            emitPolygon(faces, projected, false, face.doubleSided, projection);
+        }
     }
 
     private static List<List<Point>> footprint(int key, Layer layer) {

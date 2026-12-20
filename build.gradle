@@ -163,7 +163,8 @@ modelTask('benchmarkLawn', 'LawnBenchmark', 'Measure lawn model emission on synt
 def lawnGeometry = modelTask('verifyLawnGeometry', 'LawnGeometryTest', 'Check lawn joins and side clipping.')
 def topiaryGeometry = modelTask('verifyTopiaryGeometry', 'TopiaryGeometryTest', 'Check planted topiary meshes and outlines.')
 def wisteriaGeometry = modelTask('verifyWisteria', 'WisteriaTest', 'Check wisteria placement, joins and rendering cost.')
-check.dependsOn(lawnGeometry, topiaryGeometry, wisteriaGeometry)
+def hedgeGeometry = modelTask('verifyHedgeSlopes', 'HedgeSlopeTest', 'Check hedge joins, outlines and texture alignment across slopes.')
+check.dependsOn(lawnGeometry, topiaryGeometry, wisteriaGeometry, hedgeGeometry)
 
 def foliageLighting = tasks.register('verifyFoliageLighting', JavaExec) {
     group = 'verification'
@@ -187,7 +188,7 @@ def cleanTestWorld = tasks.register('cleanTopiaryTestWorld') {
 tasks.register('verifyTopiaryMigration', JavaExec) {
     group = 'verification'
     finalizedBy cleanTestWorld
-    description = 'Check layered wisteria selection and migrate old topiary on an isolated Fabric GameTest server.'
+    description = 'Test hedge slopes, wisteria selection and topiary migration on an isolated Fabric GameTest server.'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
     classpath = sourceSets.test.runtimeClasspath + files('src/gametest/resources')
     mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotServer'
@@ -208,7 +209,7 @@ tasks.register('verifyTopiaryMigration', JavaExec) {
     }
     doLast {
         def cases = new XmlSlurper().parse(report.get().asFile).depthFirst().findAll { it.name() == 'testcase' }
-        def expected = ['migrateacrosschunks', 'selectwisteriaroot']
+        def expected = ['migrateacrosschunks', 'selectwisteriaroot', 'slopehedge']
         if (cases.collect { it.@name.text().tokenize('.').last() }.sort() != expected
                 || cases.any { it.failure.size() || it.error.size() || it.skipped.size() }) {
             throw new GradleException("Unexpected result in ${report.get().asFile}")

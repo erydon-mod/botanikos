@@ -7,6 +7,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
+import net.minecraft.item.AutomaticItemPlacementContext;
+import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Properties;
@@ -61,6 +63,40 @@ public final class TopiaryMigrationGameTest {
                 test.assertTrue(actual == expected, pos + " expected " + expected + " but found " + actual);
             }
         }
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void slopeHedge(TestContext test) {
+        var world = test.getWorld();
+        BlockPos low = test.getAbsolutePos(new BlockPos(1, 2, 2));
+        BlockPos high = low.east().up();
+        var layer = Botanikos.MOWED_LAWN_LAYER.getDefaultState();
+        world.setBlockState(low.down(), Botanikos.MOWED_LAWN.getDefaultState(), FLAGS);
+        world.setBlockState(high.down(), layer, FLAGS);
+        Block hedge = Botanikos.BOX_EDGING;
+        for (BlockPos pos : List.of(low, high, high.up(), low.up())) {
+            var place = new AutomaticItemPlacementContext(world, pos, Direction.SOUTH, new ItemStack(hedge), Direction.UP);
+            world.setBlockState(pos, hedge.getPlacementState(place), Block.NOTIFY_ALL);
+        }
+        for (int height : new int[] {1, 2, 3, 1}) {
+            world.setBlockState(high.down(), layer.with(Properties.LAYERS, height), Block.NOTIFY_ALL);
+            for (int i = 0; i < 2; i++) {
+                var right = world.getBlockState(high.up(i));
+                test.assertTrue(right.get(Properties.LAYERS) == height && right.get(BoxEdgingBlock.TALL),
+                    "Stack did not follow its planting surface");
+                var run = BoxEdgingBlock.survey(world.getBlockState(low.up(i)), world, low.up(i));
+                test.assertTrue(run.key() == (height <= 2 ? BoxEdgingFootprint.EAST : 0), "Stale uphill connection");
+            }
+        }
+        // The uphill lip is selectable even when the entire ray is in the cell above.
+        Vec3d centre = Vec3d.ofBottomCenter(low.up(2)).add(.44, .03, 0);
+        Vec3d start = centre.add(0, 0, -.46), end = centre.add(0, 0, .46);
+        var hit = TopiaryRaycast.findCloser(world, start, end, null);
+        test.assertTrue(hit != null && hit.getBlockPos().equals(low.up()), "Cannot select raised hedge edge");
+        world.setBlockState(high.up(), Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
+        var base = BoxEdgingBlock.survey(world.getBlockState(low), world, low);
+        test.assertTrue(base.shorter() == BoxEdgingFootprint.EAST, "Removed upper piece left a stale join");
+        test.complete();
     }
 
     @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)

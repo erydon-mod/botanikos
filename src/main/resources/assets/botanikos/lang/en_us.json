@@ -29,7 +29,7 @@
   "tooltip.botanikos.lawn.layers": "Stack up to 8 layers on top. The first sets the direction.",
   "tooltip.botanikos.topiary.resize": "Use a matching topiary to resize the top plant.",
   "tooltip.botanikos.topiary.stack": "Sneak and use it on the crown to stack another.",
-  "tooltip.botanikos.box_edging": "Joins other boxwood hedges at the same height.",
-  "tooltip.botanikos.yew_hedge": "Joins other yew hedges at the same height.",
+  "tooltip.botanikos.box_edging": "Joins boxwood hedges up to two layers higher or lower.",
+  "tooltip.botanikos.yew_hedge": "Joins yew hedges up to two layers higher or lower.",
   "tooltip.botanikos.hedge.stack": "Stack matching pieces for a taller hedge."
 }
