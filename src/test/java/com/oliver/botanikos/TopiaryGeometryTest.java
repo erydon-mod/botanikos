@@ -48,6 +48,12 @@ public final class TopiaryGeometryTest {
             for (var face : cells.get(i)) {
                 var n = face.normal();
                 check(Float.isFinite(n.dot(n)), "Invalid face normal in " + form + " " + size);
+                if (face.shell() == 0 && Math.abs(n.y()) < 0.5f) {
+                    // Side panels must wind the same way, including clipped triangles at cell edges.
+                    float uvArea = (face.c().u() - face.a().u()) * (face.d().v() - face.b().v())
+                        - (face.c().v() - face.a().v()) * (face.d().u() - face.b().u());
+                    check(uvArea >= -1e-7f, "Mirrored side texture on " + form + " " + size);
+                }
                 quads += face.doubleSided() ? 2 : 1;
                 check(face.shell() < shells, "Unexpected leaf layer");
                 sprigs |= face.sprig();

@@ -1,6 +1,7 @@
 package com.oliver.botanikos;
 
 import java.util.List;
+import java.util.StringJoiner;
 import java.util.regex.Pattern;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.Sprite;
@@ -11,9 +12,11 @@ import org.joml.Vector4f;
 /** Applies Complementary's leaf lighting to quads identified by their stitched sprite. */
 public final class ComplementaryFoliageLighting {
     public static final boolean ENABLED = Boolean.parseBoolean(System.getProperty("botanikos.foliageLighting", "true"));
+    private static final Identifier BUXUS_CROWN = sprite("topiary_buxus");
+    private static final Identifier YEW_CROWN = sprite("topiary_yew");
     public static final List<Identifier> SPRITES = List.of(
-        sprite("topiary_buxus"), sprite("topiary_buxus_sprig"),
-        sprite("topiary_yew"), sprite("topiary_yew_sprig"),
+        BUXUS_CROWN, sprite("topiary_buxus_sprig"),
+        YEW_CROWN, sprite("topiary_yew_sprig"),
         sprite("box_edging_repeat"), sprite("yew_hedge_repeat"),
         sprite("wisteria_leaves"), sprite("wisteria_spray"), sprite("wisteria_flowers"), sprite("wisteria_flowers_white"),
         sprite("mowed_lawn_fronds"), sprite("mowed_lawn_blades"), sprite("mowed_lawn_blades_profile")
@@ -22,6 +25,9 @@ public final class ComplementaryFoliageLighting {
     private static final String FRAGMENT_VARYING = "flat in vec2 midCoord;";
     private static final String VERTEX_MIDPOINT = "midCoord = (gl_TextureMatrix[0] * mc_midTexCoord).st;";
     private static final String FRAGMENT_LIGHTING = "DoLighting(color, shadowMult, playerPos, viewPos,";
+    private static final Pattern LEAF_SHADOW_OVERRIDE = Pattern.compile("if \\(subsurfaceMode == 2\\)(\\s*\\{\\s*"
+        + Pattern.quote("bias *= vec3(0.0, 0.0, -0.5);") + "\\s*"
+        + Pattern.quote("bias.z += 0.25 * signMidCoordPos.x * NdotE;") + "\\s*\\})");
     // r5.11 passes the normalised view vector before lViewPos. Keep the pack's call verbatim.
     private static final Pattern LIGHTING_CALL = Pattern.compile(Pattern.quote(FRAGMENT_LIGHTING)
         + "\\s*(?:nViewPos,\\s*)?lViewPos, geoNormal, normalM, dither,\\s*"
@@ -72,14 +78,23 @@ public final class ComplementaryFoliageLighting {
                 return all(greaterThan(point, bounds.xy)) && all(lessThan(point, bounds.zw));
             }
             """);
-        StringBuilder select = new StringBuilder("\n    botanikosFoliage = int(\n        ");
+        // Complementary shifts the shadow lookup sideways across each leaf cube. On a clipped
+        // crown that ramp restarts at every narrow facet, leaving alternating dark and light ribs.
+        // Retain the pack's surface-normal bias on the shells, while keeping its leaf lighting.
+        var shadow = LEAF_SHADOW_OVERRIDE.matcher(fragment);
+        boolean adjustCrowns = shadow.find() && shadow.start() > fragment.indexOf(FRAGMENT_VARYING) && !shadow.find();
+        StringJoiner crowns = new StringJoiner(" ||\n        ");
+        StringJoiner foliage = new StringJoiner(" ||\n        ");
         for (int index = 0; index < SPRITES.size(); index++) {
-            if (index != 0) {
-                select.append(" ||\n        ");
-            }
-            select.append("botanikosInsideSprite(midCoord, ").append(uniformName(index)).append(')');
+            Identifier id = SPRITES.get(index);
+            boolean crown = adjustCrowns && (BUXUS_CROWN.equals(id) || YEW_CROWN.equals(id));
+            (crown ? crowns : foliage).add("botanikosInsideSprite(midCoord, " + uniformName(index) + ")");
         }
-        select.append(");");
+        String select = "\n    botanikosFoliage = " + (adjustCrowns ? "(\n        " + crowns + ") ? 2 : " : "")
+            + "int(\n        " + foliage + ");";
+        if (adjustCrowns) {
+            fragment = shadow.replaceFirst("if (subsurfaceMode == 2 && botanikosFoliage != 2)$1");
+        }
 
         return new Sources(vertex.replace(VERTEX_VARYING, VERTEX_VARYING + declarations)
             .replace(VERTEX_MIDPOINT, VERTEX_MIDPOINT + select),

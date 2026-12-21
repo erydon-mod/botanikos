@@ -5,6 +5,10 @@
 - Boxwood and yew hedges follow gentle slopes, including bends and steps across full blocks. Adjacent pieces join across height differences of up to two eighths of a block. Taller hedges follow the same slope when stacked.
 - On hedges built before 1.0.7, replace any upper pieces that still sit level above a sloping base, working from the bottom up.
 
+## Fixed
+
+- Buxus and yew topiary no longer show repeating vertical shadow stripes with supported Complementary shaders. The leaf pattern also follows the curve of the crown without mirroring at the side joins.
+
 # Botanikos 1.0.6
 
 ## Changed

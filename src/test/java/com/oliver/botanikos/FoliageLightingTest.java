@@ -19,11 +19,19 @@ public final class FoliageLightingTest {
                    centerShadowBias, subsurfaceMode, smoothnessG, highlightMult, emission);
         """;
     private static final String CURRENT = LEGACY.replace("viewPos, lViewPos,", "viewPos, nViewPos,\n    lViewPos,");
+    private static final String SHADOW = """
+        if (subsurfaceMode == 2) {
+            bias *= vec3(0.0, 0.0, -0.5);
+            bias.z += 0.25 * signMidCoordPos.x * NdotE;
+        }
+        """;
 
     public static void main(String[] args) {
         verify("gbuffers_terrain", LEGACY);
         verify("gbuffers_terrain", CURRENT);
         verify("gbuffers_terrain_cutout", CURRENT);
+        verifyCrownShadows("gbuffers_terrain", LEGACY);
+        verifyCrownShadows("gbuffers_terrain_cutout", CURRENT);
 
         String name = "gbuffers_terrain_cutout";
         String fragment = FRAGMENT + CURRENT;
@@ -33,6 +41,34 @@ public final class FoliageLightingTest {
         check(adaptProgram(name, VERTEX, fragment.replace("nViewPos", "unknown")) == null, "Unknown signature");
         check(adaptProgram(name, VERTEX, fragment.replace("subsurfaceMode = 2;", "")) == null, "Missing leaf mode");
         check(adaptProgram(name, VERTEX.replace("mc_midTexCoord", "unknown"), fragment) == null, "Missing midpoint");
+        for (String unknown : new String[]{SHADOW.replace("0.25", "0.125"), SHADOW + SHADOW}) {
+            var result = adaptProgram(name, VERTEX, FRAGMENT + unknown + CURRENT);
+            check(result != null && result.fragment().contains(unknown), "Unrecognised shadow code changed");
+            check(!result.vertex().contains("? 2 :"), "Unexpected crown override");
+        }
+    }
+
+    private static void verifyCrownShadows(String name, String call) {
+        var result = adaptProgram(name, VERTEX, FRAGMENT + SHADOW + call);
+        check(result != null, name);
+        String vertex = result.vertex();
+        int split = vertex.indexOf("? 2 :");
+        check(split > 0, "Missing crown classification");
+        for (int i = 0; i < ComplementaryFoliageLighting.SPRITES.size(); i++) {
+            var sprite = ComplementaryFoliageLighting.SPRITES.get(i);
+            String test = "botanikosInsideSprite(midCoord, " + ComplementaryFoliageLighting.uniformName(i) + ")";
+            int index = vertex.indexOf(test);
+            check(index >= 0 && index == vertex.lastIndexOf(test), "Expected one sprite test for " + sprite);
+            boolean crown = switch (sprite.getPath()) {
+                case "block/topiary_buxus", "block/topiary_yew" -> true;
+                default -> false;
+            };
+            check((index < split) == crown, "Wrong shadow treatment for " + sprite);
+        }
+        check(result.fragment().contains(SHADOW.replace("subsurfaceMode == 2", "subsurfaceMode == 2 && botanikosFoliage != 2")),
+            "The leaf shadow override should only be skipped on crowns");
+        check(result.fragment().endsWith("if (botanikosFoliage != 0) subsurfaceMode = 2;\n    " + call),
+            "Crowns must retain leaf lighting");
     }
 
     private static void verify(String name, String call) {

@@ -143,8 +143,7 @@ final class TopiaryMesh {
                         .cross(previous[j].position.minus(previous[i].position));
                     float x = Math.abs(normal.x), y = Math.abs(normal.y), z = Math.abs(normal.z);
                     int axis = y >= x && y >= z ? 1 : x >= z ? 0 : 2;
-                    // Mirror opposing sides so the cutouts don't line up down a garden avenue.
-                    int projection = normal.component(axis) < 0 ? axis + 3 : axis;
+                    int projection = shellProjection(axis, normal.component(axis));
                     split(parts, size, List.of(previous[i], ring[i], ring[j], previous[j]), projection, surface);
                 }
                 if (row == rows - 1) {
@@ -157,6 +156,7 @@ final class TopiaryMesh {
 
     private static void addBallPanel(List<List<Face>> parts, int size, Crown crown,
                                  int divisions, int axis, int side, Surface surface, float inset) {
+        int projection = axis == 1 && surface != Surface.DEEP ? axis : shellProjection(axis, side);
         Vertex[][] points = new Vertex[divisions + 1][divisions + 1];
         for (int row = 0; row <= divisions; row++) {
             float across = -1.0f + 2.0f * row / divisions;
@@ -187,11 +187,16 @@ final class TopiaryMesh {
                     b = d;
                     d = swap;
                 }
-                // The reverse face is visible through the crown. Mirror it to avoid matching cutouts head-on.
-                int projection = side < 0 && surface == Surface.DEEP ? axis + 3 : axis;
                 split(parts, size, List.of(a, b, c, d), projection, surface);
             }
         }
+    }
+
+    // Keep the texture travelling around the crown in one direction. Mirroring it at
+    // the diagonal where the X and Z projections meet makes a vertical row of chevrons.
+    private static int shellProjection(int axis, float side) {
+        boolean reverse = axis == 2 ? side > 0 : side < 0;
+        return reverse ? axis + 3 : axis;
     }
 
     private static void addYewSprigs(List<List<Face>> parts, int size, Crown crown) {
