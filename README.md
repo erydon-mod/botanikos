@@ -1,4 +1,4 @@
-# Botanikos 1.0.7
+# Botanikos 1.0.8
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
