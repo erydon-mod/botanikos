@@ -1,4 +1,4 @@
-# ERYDON Botanikos 1.0.8
+# ERYDON Botanikos 1.0.9
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
