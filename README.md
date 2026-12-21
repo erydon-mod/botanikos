@@ -1,10 +1,10 @@
-# Botanikos 1.0.8
+# ERYDON Botanikos 1.0.8
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
-Botanikos adds climbing wisteria, boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look for the animated **B** on the **Botanikos** Creative tab. All twelve items are also in **Natural Blocks**.
+Botanikos adds climbing wisteria, boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look for the animated **B** on the **ERYDON Botanikos** Creative tab. All twelve items are also in **Natural Blocks**.
 
-If you use Mod Menu, select **Botanikos** and open its configuration screen. The Botanikos plaque appears above links to this guide and the issue tracker.
+If you use Mod Menu, select **ERYDON Botanikos** and open its configuration screen. The Botanikos plaque appears above links to this guide and the issue tracker. Earlier builds use **Botanikos** in both Mod Menu and Creative.
 
 ### Wisteria
 

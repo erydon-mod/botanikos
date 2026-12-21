@@ -1,3 +1,9 @@
+# Unreleased
+
+## Changed
+
+- Look for **ERYDON Botanikos** in Mod Menu and on the Creative tab. The emblem now reads **ERYDON Botanikos Emblem**. All block and item IDs stay the same.
+
 # Botanikos 1.0.8
 
 ## Fixed
