@@ -1,9 +1,19 @@
--- Alternate the lay of existing Botanikos and Conquest turf.
+-- Mow existing Botanikos and Conquest turf in stripes or squares.
+local checkerboard = $boolean(Checkerboard,false)$
+local northSouth = $boolean(North-south mowing,true)$
+local reverseFirst = $boolean(Start in reverse,false)$
+
+$category('Checkerboard squares')$
+local squareSize = $int(Square size,3,1,64)$
+local startX = $int(Start X,0,-64,64)$
+local startZ = $int(Start Z,0,-64,64)$
+
+$category('Stripes')$
 local forwardWidth = $int(Forward stripe width,3,1,64)$
 local reverseWidth = $int(Reverse stripe width,3,1,64)$
-local northSouth = $boolean(North-south stripes,true)$
 local stripeStart = $int(Stripe start coordinate,0,-64,64)$
-local reverseFirst = $boolean(Start with a reverse stripe,false)$
+
+$category('Blocks to mow')$
 local alsoMowFull = $boolean(Also mow full grass blocks,false)$
 local alsoMowOtherLayers = $boolean(Also mow other layered blocks,false)$
 local mowFullCubes = $boolean(Also mow other full blocks,false)$
@@ -361,13 +371,22 @@ yellow_sphagnum_moss_block yellow_sulfur yellow_thatch yellow_thatch_tracery zen
     end
 end
 
--- Count across the rows using world coordinates, including west/north of zero.
-local across = northSouth and x or z
-forwardWidth = math.max(1, forwardWidth)
-reverseWidth = math.max(1, reverseWidth)
-local cyclePosition = (across - stripeStart) % (forwardWidth + reverseWidth)
-local inFirstStripe = cyclePosition < (reverseFirst and reverseWidth or forwardWidth)
-local isForward = inFirstStripe ~= reverseFirst
+-- World coordinates keep separate strokes aligned across slopes and past zero.
+local isForward
+if checkerboard then
+    squareSize = math.max(1, squareSize)
+    local column = math.floor((x - startX) / squareSize)
+    local row = math.floor((z - startZ) / squareSize)
+    isForward = ((column + row) % 2 == 0) ~= reverseFirst
+else
+    local across = northSouth and x or z
+    forwardWidth = math.max(1, forwardWidth)
+    reverseWidth = math.max(1, reverseWidth)
+    local cyclePosition = (across - stripeStart) % (forwardWidth + reverseWidth)
+    local inFirstStripe = cyclePosition < (reverseFirst and reverseWidth or forwardWidth)
+    isForward = inFirstStripe ~= reverseFirst
+end
+
 local facing
 if northSouth then
     facing = isForward and "north" or "south"

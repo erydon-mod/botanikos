@@ -1,3 +1,9 @@
+# Unreleased
+
+## Added
+
+- The [Axiom mowing brush](tools/axiom/README.md) can now mow a checkerboard. Choose the square size and starting corner to line it up with your lawn. Load the updated script in Axiom to use it with your existing Botanikos installation.
+
 # ERYDON Botanikos 1.0.10
 
 ## Changed

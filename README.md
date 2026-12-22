@@ -62,7 +62,7 @@ The blades follow both slopes and wrap around corners. This also works where a L
 
 The turf, raised blades and grass rim sample the active grass block colour at their position. They follow the biome grass colormap, resource-pack overrides to the grass colour provider and the client’s biome blending setting. The soil keeps its own colour.
 
-Use the [Axiom mowing brush](tools/axiom/README.md) to mow existing layered grass in strips and keep each layer’s height and waterlogging. You can also convert other full blocks into Lawn and exclude ERYDON-tagged blocks. The edges update automatically when you paint or change the neighbouring terrain.
+Use the [Axiom mowing brush](tools/axiom/README.md) to mow stripes or a checkerboard into existing grass. Turn on **Checkerboard** and set **Square size** for alternating squares. Both patterns keep each layer’s height and waterlogging. You can also convert other full blocks into Lawn and exclude ERYDON-tagged blocks. The edges update automatically when you paint or change the neighbouring terrain.
 
 ## Install and play
 
