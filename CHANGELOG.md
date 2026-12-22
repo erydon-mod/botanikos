@@ -1,5 +1,9 @@
 # Unreleased
 
+## Changed
+
+- Boxwood and yew hedges have gently rounded top edges, with leaves curling over the sides. Stacked sections keep a continuous wall of foliage.
+
 ## Fixed
 
 - With Smooth Lighting on, lanterns cast a gradual light across boxwood and yew hedges instead of lighting up one square at a time.

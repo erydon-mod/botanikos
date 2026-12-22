@@ -163,6 +163,7 @@ final class BoxEdgingModels {
             int roundedTop = roundedBase | shorter;
             BoxEdgingMesh.Profile covering = above == BoxEdgingMesh.NO_CONTACT ? null : new BoxEdgingMesh.Profile(
                 BoxEdgingFootprint.stepProfile(above, key, shorter), shorter & ~above);
+            boolean roofVisible = covering != null || layers < 8 || bend != HedgeSlope.FLAT || !context.isFaceCulled(Direction.UP);
             Parts parts = meshes.parts(visible, true, layers, roundedBase, roundedTop, bend);
             meshes.emit(parts.body, emitter, phase);
             for (int side = 0; side < SIDES.length; side++) {
@@ -176,17 +177,18 @@ final class BoxEdgingModels {
                 } else {
                     continue;
                 }
-                if (above != BoxEdgingMesh.NO_CONTACT) {
+                if (above != BoxEdgingMesh.NO_CONTACT || !roofVisible) {
                     meshes.emit(port.upper, emitter, phase);
                 }
             }
-            boolean roofVisible = covering != null || layers < 8 || bend != HedgeSlope.FLAT || !context.isFaceCulled(Direction.UP);
-            if (covering != null) {
+            if (covering != null || !roofVisible) {
                 meshes.emit(parts.upperWalls, emitter, phase);
+            } else {
+                meshes.emit(parts.roof, emitter, phase);
+            }
+            if (covering != null) {
                 meshes.emitContact(emitter, phase, new Contact(new BoxEdgingMesh.Profile(visible, roundedTop),
                     covering, true, layers, bend));
-            } else if (roofVisible) {
-                meshes.emit(parts.roof, emitter, phase);
             }
             if (below != BoxEdgingMesh.NO_CONTACT) {
                 meshes.emit(parts.lowerWalls, emitter, phase);
@@ -253,7 +255,8 @@ final class BoxEdgingModels {
                 quads.addAll(bake(BoxEdgingMesh.seat(geometry.lowerWalls(), layers, bend), false));
                 BoxEdgingMesh.Accents accents = BoxEdgingMesh.accents(key, tall, 0, 0, key, null, 0, style.species);
                 quads.addAll(bake(BoxEdgingMesh.seat(accents.walls(), layers, bend), false));
-                List<BakedQuad> roof = new ArrayList<>(bake(BoxEdgingMesh.seat(geometry.roof(), layers, bend), false));
+                var cap = tall ? BoxEdgingMesh.flatRoof(key) : geometry.roof();
+                List<BakedQuad> roof = new ArrayList<>(bake(BoxEdgingMesh.seat(cap, layers, bend), false));
                 roof.addAll(bake(BoxEdgingMesh.seat(accents.roof(), layers, bend), false));
                 roof = List.copyOf(roof);
                 if (!tall) {

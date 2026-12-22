@@ -19,6 +19,9 @@ final class BoxEdgingMesh {
     private static final float EPSILON = 0.000001f;
     private static final int SHOOT_DENSITY = 4;
     private static final float LINK_OVERHANG = 0.085f;
+    // Two facets approximate a quarter circle. The other two shells fit inside it.
+    static final float RIM = 5f / 64;
+    private static final float RIM_MID = RIM * (1 - (float) Math.sqrt(0.5));
     private static final Map<GeometryKey, Geometry> GEOMETRIES = new ConcurrentHashMap<>();
 
     private enum Layer {
@@ -172,11 +175,22 @@ final class BoxEdgingMesh {
             return List.of();
         }
         List<Face> cap = new ArrayList<>();
+        if (top) closeSteps(cap, owned.key & ~owned.rounded & ~neighbour.key, 1);
         for (Layer layer : Layer.values()) {
             float y = top ? 1 - layer.inset : layer.inset;
             emitCap(cap, difference(footprint(owned, layer), footprint(neighbour, layer)), y, top, layer);
         }
         return List.copyOf(cap);
+    }
+
+    // A vanilla fallback model has no access to the block above, so keep full-height
+    // walls on tall pieces even when the engine culls the top of a stack.
+    static List<Face> flatRoof(int key) {
+        List<Face> roof = new ArrayList<>();
+        for (Layer layer : Layer.values()) {
+            emitCap(roof, footprint(key, layer), 1 - layer.inset, true, layer);
+        }
+        return roof;
     }
 
     private static Geometry createGeometry(GeometryKey shape) {
@@ -200,25 +214,31 @@ final class BoxEdgingMesh {
             List<List<Point>> crown = changed ? footprint(upper, layer) : base;
             List<Edge> baseEdges = outline(base, lower.rounded != 0);
             List<Edge> crownEdges = changed ? outline(crown, upper.rounded != 0) : baseEdges;
-            emitCap(roof, crown, height - layer.inset, true, layer);
+            float wallTop = height - (layer == Layer.OUTER ? RIM : layer.inset);
+            if (layer == Layer.OUTER) {
+                roundedRoof(roof, crown, crownEdges, upper, height);
+                if (changed) closeSteps(body, upper.rounded & ~lower.rounded, 0.5f);
+            } else {
+                emitCap(roof, crown, height - layer.inset, true, layer);
+            }
             emitCap(bottom, base, layer.inset, false, layer);
             float step = 0.5f - layer.inset;
             if (changed) {
                 addBand(body, ports, baseEdges, key, layer.inset, step, layer);
-                addBand(body, ports, crownEdges, key, step, height - layer.inset, layer);
+                addBand(body, ports, crownEdges, key, step, wallTop, layer);
                 emitCap(body, difference(base, crown), step, true, layer);
             } else {
-                addBand(body, ports, baseEdges, key, layer.inset, height - layer.inset, layer);
+                addBand(body, ports, baseEdges, key, layer.inset, wallTop, layer);
             }
             if (tall) {
                 for (Edge edge : crownEdges) {
                     int port = edge.port() & key;
                     if (port != 0) {
-                        emitWall(ports.get(Integer.numberOfTrailingZeros(port)).raised, edge, step, height - layer.inset, layer);
+                        emitWall(ports.get(Integer.numberOfTrailingZeros(port)).raised, edge, step, wallTop, layer);
                     }
                 }
+                extendWalls(upperWalls, ports, crownEdges, key, wallTop, height, true, layer);
                 if (layer.inset > 0) {
-                    extendWalls(upperWalls, ports, crownEdges, key, height - layer.inset, height, true, layer);
                     extendWalls(lowerWalls, ports, baseEdges, key, 0, layer.inset, false, layer);
                 }
             }
@@ -551,7 +571,11 @@ final class BoxEdgingMesh {
             float distance = divider.distance(next);
             if ((distance < -EPSILON && previousDistance > EPSILON)
                 || (distance > EPSILON && previousDistance < -EPSILON)) {
-                result.add(previous.mix(next, previousDistance / (previousDistance - distance)));
+                // Both windings of a shared cut must yield the exact same point.
+                // A rounding difference here creates a spurious wall through the rim.
+                result.add(previousDistance > 0
+                    ? previous.mix(next, previousDistance / (previousDistance - distance))
+                    : next.mix(previous, distance / (distance - previousDistance)));
             }
             if (inside ? distance >= -EPSILON : distance <= EPSILON) {
                 result.add(next);
@@ -598,51 +622,56 @@ final class BoxEdgingMesh {
         long seed = 0xB02683F1L + key * 31L + Math.round(height * 2) + phase * 0x9E3779B9L;
         Random wallsRandom = new Random(seed);
         int highLinks = links & ~upper.rounded;
+        List<Edge> edges = exposedEdges(outer, upper, highLinks);
         if (!lower.equals(upper)) {
             List<List<Point>> base = footprint(lower, Layer.OUTER);
-            addWallAccents(walls, base, lower, 0, 0.5f, links & ~lower.rounded, wallsRandom, species);
-            addWallAccents(walls, outer, upper, 0.5f, height, highLinks, wallsRandom, species);
-        } else {
-            addWallAccents(walls, outer, upper, 0, height, highLinks, wallsRandom, species);
+            int lowLinks = links & ~lower.rounded;
+            addEdgeAccents(walls, exposedEdges(base, lower, lowLinks), lower, 0, 0.5f, lowLinks, wallsRandom, species, 0);
         }
+        addEdgeAccents(walls, edges, upper, lower.equals(upper) ? 0 : 0.5f, height, highLinks, wallsRandom, species, 0);
         if (upper.equals(covering)) {
             return new Accents(List.copyOf(walls), List.of());
         }
         List<Face> roof = new ArrayList<>();
         List<List<Point>> blocker = covering == null ? List.of() : footprint(covering, Layer.OUTER);
-        addRoofAccents(roof, outer, blocker, height, highLinks, new Random(seed ^ 0x41A03D79), species);
-        return new Accents(List.copyOf(walls), List.copyOf(roof));
-    }
-
-    private static void addRoofAccents(List<Face> faces, List<List<Point>> outer, List<List<Point>> blocker,
-                                        float height, int links, Random random, TopiaryMesh.Species species) {
+        Random random = new Random(seed ^ 0x41A03D79);
         float roofArea = 0;
         for (List<Point> patch : outer) {
             roofArea += area(patch);
         }
         int roofShoots = SHOOT_DENSITY * Math.round(roofArea * 21.0f);
-        for (int i = 0; i < roofShoots; i++) {
+        // Keep the same number of shoots. Train some around the rim and keep
+        // the remaining roots on the smaller flat top. Stacked contacts stay flat.
+        int rimShoots = covering == null ? roofShoots / 2 : 0;
+        for (int i = 0; i < roofShoots - rimShoots; i++) {
             Point point;
             do {
                 point = new Point(random.nextFloat(), random.nextFloat());
             } while (!containsPoint(outer, point));
             long shootSeed = random.nextLong();
             if (!containsPoint(blocker, point)) {
-                addShoot(faces, point.at(height), new TopiaryMesh.Vec(0, 1, 0), 0.96f, 1.0f, links,
+                if (rimShoots > 0) point = point.mix(spine(point, upper), RIM / HALF_WIDTH);
+                addShoot(roof, point.at(height), new TopiaryMesh.Vec(0, 1, 0), 0.96f, 1.0f, highLinks,
                     new Random(shootSeed), species);
             }
         }
+        if (rimShoots > 0) {
+            addEdgeAccents(roof, edges, upper, height - RIM, height, highLinks, random, species, rimShoots);
+        }
+        return new Accents(List.copyOf(walls), List.copyOf(roof));
     }
 
-    private static void addWallAccents(List<Face> body, List<List<Point>> profile, Profile shape,
-                                       float bottom, float top, int links, Random random, TopiaryMesh.Species species) {
-        List<Edge> walls = outline(profile, shape.rounded != 0).stream()
-            .filter(edge -> (links & edge.port()) == 0).toList();
+    private static List<Edge> exposedEdges(List<List<Point>> profile, Profile shape, int links) {
+        return outline(profile, shape.rounded != 0).stream().filter(edge -> (links & edge.port()) == 0).toList();
+    }
+
+    private static void addEdgeAccents(List<Face> body, List<Edge> walls, Profile shape, float bottom, float top,
+                                       int links, Random random, TopiaryMesh.Species species, int rimShoots) {
         float length = 0;
         for (Edge wall : walls) {
             length += wall.length();
         }
-        int shoots = SHOOT_DENSITY * Math.round(length * (top - bottom) * 13.0f);
+        int shoots = rimShoots > 0 ? rimShoots : SHOOT_DENSITY * Math.round(length * (top - bottom) * 13.0f);
         if (shoots == 0) {
             return;
         }
@@ -660,15 +689,27 @@ final class BoxEdgingMesh {
                 || (shape.rounded & EAST) != 0 && 1 - root.x < HALF_WIDTH
                 || (shape.rounded & SOUTH) != 0 && 1 - root.z < HALF_WIDTH
                 || (shape.rounded & WEST) != 0 && root.x < HALF_WIDTH;
-            float y = bottom + 0.075f + random.nextFloat() * (top - bottom - 0.13f);
-            addShoot(body, root.at(y), wall.outward(), 0.82f, cap ? 0.70f : 1.0f, links, random, species);
+            if (rimShoots > 0) {
+                float t = .12f + .76f * random.nextFloat();
+                float y = top - rimInset(1 - t);
+                Point p = root.mix(spine(root, shape), rimInset(t) / HALF_WIDTH);
+                var normal = wall.outward().scale(1 - t).offset(0, t, 0).normalized();
+                addShoot(body, p.at(y), normal, .82f + .14f * t, cap ? .70f : .9f, links, random, species);
+            } else {
+                float y = bottom + 0.075f + random.nextFloat() * (top - bottom - 0.13f);
+                addShoot(body, root.at(y), wall.outward(), 0.82f, cap ? 0.70f : 1.0f, links, random, species);
+            }
         }
+    }
+
+    private static float rimInset(float t) {
+        return t < .5f ? 2 * t * RIM_MID : RIM_MID + (2 * t - 1) * (RIM - RIM_MID);
     }
 
     private static void addShoot(List<Face> faces, TopiaryMesh.Vec root, TopiaryMesh.Vec normal,
                                  float light, float scale, int links, Random random, TopiaryMesh.Species species) {
-        TopiaryMesh.Vec tangent = normal.y() > 0.5f ? new TopiaryMesh.Vec(1, 0, 0) :
-            new TopiaryMesh.Vec(-normal.z(), 0, normal.x());
+        TopiaryMesh.Vec tangent = normal.y() == 1 ? new TopiaryMesh.Vec(1, 0, 0) :
+            new TopiaryMesh.Vec(-normal.z(), 0, normal.x()).normalized();
         TopiaryMesh.Vec cross = normal.cross(tangent);
         double turn = Math.PI * 2 * random.nextFloat();
         TopiaryMesh.Vec across = tangent.scale((float) Math.cos(turn)).plus(cross.scale((float) Math.sin(turn)));
@@ -751,6 +792,97 @@ final class BoxEdgingMesh {
         return output;
     }
 
+    // Pull the outline towards the centreline. This also moves the subdivisions
+    // of trimmed ends together without pinching the inside of a tight turn.
+    private static Point spine(Point p, Profile shape) {
+        int key = shape.key;
+        boolean ns = (key & (NORTH | SOUTH)) != 0, ew = (key & (EAST | WEST)) != 0;
+        float x = .5f, z = .5f;
+        if (ns && ew && Integer.bitCount(key) == 2) {
+            float cx = (key & EAST) != 0 ? 1 : 0, cz = (key & SOUTH) != 0 ? 1 : 0;
+            float scale = .5f / (float) Math.hypot(p.x - cx, p.z - cz);
+            x = cx + (p.x - cx) * scale;
+            z = cz + (p.z - cz) * scale;
+        } else if (ns && ew) {
+            // Junction arms contract across their width, never along an open join.
+            if (p.x < .25f || p.x > .75f) x = p.x < .25f ? 2 * p.x : 2 * p.x - 1;
+            if (p.z < .25f || p.z > .75f) z = p.z < .25f ? 2 * p.z : 2 * p.z - 1;
+        } else if (ns) {
+            z = (key & (p.z < .5f ? NORTH : SOUTH)) == 0 ? .5f : p.z;
+        } else if (ew) {
+            x = (key & (p.x < .5f ? WEST : EAST)) == 0 ? .5f : p.x;
+        }
+        if ((shape.rounded & NORTH) != 0) z = Math.max(.25f, z);
+        if ((shape.rounded & EAST) != 0) x = Math.min(.75f, x);
+        if ((shape.rounded & SOUTH) != 0) z = Math.min(.75f, z);
+        if ((shape.rounded & WEST) != 0) x = Math.max(.25f, x);
+        return new Point(x, z);
+    }
+
+    private static void roundedRoof(List<Face> roof, List<List<Point>> patches, List<Edge> edges,
+                                    Profile shape, float height) {
+        for (Edge edge : edges) {
+            if (edge.port() != 0) continue;
+            Point a = edge.a, b = edge.b;
+            Point ca = spine(a, shape), cb = spine(b, shape);
+            Point ma = a.mix(ca, RIM_MID / HALF_WIDTH), mb = b.mix(cb, RIM_MID / HALF_WIDTH);
+            Point ta = a.mix(ca, RIM / HALF_WIDTH), tb = b.mix(cb, RIM / HALF_WIDTH);
+            TopiaryMesh.Vec n = edge.outward();
+            float side = wallTone(n), mid = (side + 0.97f) * .5f;
+            boolean alongX = Math.abs(n.z()) >= Math.abs(n.x());
+            // Use the same world-space projections as the wall and top respectively.
+            roof.add(new Face(rimWall(a, height - RIM, side, alongX),
+                rimWall(ma, height - RIM_MID, mid, alongX), rimWall(mb, height - RIM_MID, mid, alongX),
+                rimWall(b, height - RIM, side, alongX), false, false, alongX ? 3 : 6));
+            roof.add(new Face(rimTop(ma, height - RIM_MID, mid), rimTop(ta, height, 0.97f),
+                rimTop(tb, height, 0.97f), rimTop(mb, height - RIM_MID, mid), false, false, 0));
+        }
+        for (List<Point> patch : patches) {
+            List<TopiaryMesh.Vertex> vertices = new ArrayList<>(patch.size());
+            for (int i = patch.size() - 1; i >= 0; i--) {
+                Point p = patch.get(i);
+                vertices.add(rimTop(p.mix(spine(p, shape), RIM / HALF_WIDTH), height, .97f));
+            }
+            emitPolygon(roof, vertices, false, false, 0);
+        }
+    }
+
+    private static TopiaryMesh.Vertex rimTop(Point p, float y, float tone) {
+        return new TopiaryMesh.Vertex(p.at(y), p.x, p.z, tone);
+    }
+
+    private static TopiaryMesh.Vertex rimWall(Point p, float y, float tone, boolean alongX) {
+        return new TopiaryMesh.Vertex(p.at(y), alongX ? p.x : p.z, 1 - y, tone);
+    }
+
+    // At a change in height the taller wall shows through just above the ends of
+    // the two curved shoulders. Fill those two slivers without closing a level join.
+    private static void closeSteps(List<Face> faces, int mask, float height) {
+        for (int side = 0; side < 4; side++) {
+            if ((mask & (1 << side)) == 0) continue;
+            boolean alongX = (side & 1) == 0;
+            for (int sign = -1; sign <= 1; sign += 2) {
+                float x = 0.5f - sign * HALF_WIDTH;
+                Point corner = new Point(x, 0).rotate(side);
+                Point middle = new Point(x + sign * RIM_MID, 0).rotate(side);
+                Point end = new Point(x + sign * RIM, 0).rotate(side);
+                var low = rimWall(corner, height - RIM, .80f, alongX);
+                var top = rimWall(end, height, .80f, alongX);
+                var high = rimWall(corner, height, .80f, alongX);
+                var mid = rimWall(middle, height - RIM_MID, .80f, alongX);
+                // The outline is concave. Do not let the renderer choose the diagonal.
+                int projection = alongX ? 3 : 6;
+                faces.add(new Face(high, sign > 0 ? top : low, mid, mid, false, false, projection));
+                var last = sign > 0 ? low : top;
+                faces.add(new Face(high, mid, last, last, false, false, projection));
+            }
+        }
+    }
+
+    private static float wallTone(TopiaryMesh.Vec normal) {
+        return 0.80f - 0.035f * normal.x() - 0.024f * normal.z();
+    }
+
     private static void emitCap(List<Face> faces, List<List<Point>> patches, float y, boolean top, Layer layer) {
         for (List<Point> patch : patches) {
             List<TopiaryMesh.Vertex> vertices = new ArrayList<>(patch.size());
@@ -769,7 +901,7 @@ final class BoxEdgingMesh {
         boolean alongX = Math.abs(normal.z()) >= Math.abs(normal.x());
         float u0 = alongX ? edge.a.x : edge.a.z;
         float u1 = alongX ? edge.b.x : edge.b.z;
-        float tone = (0.80f - 0.035f * normal.x() - 0.024f * normal.z()) * layer.light;
+        float tone = wallTone(normal) * layer.light;
         faces.add(new Face(texture(edge.a.at(y0), u0, 1 - y0, tone, layer),
             texture(edge.a.at(y1), u0, 1 - y1, tone, layer),
             texture(edge.b.at(y1), u1, 1 - y1, tone, layer),

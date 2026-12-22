@@ -1,6 +1,7 @@
 package com.oliver.botanikos;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
@@ -41,6 +42,7 @@ public final class HedgeSlopeTest implements BlockRenderView {
     private int reads;
 
     public static void main(String[] args) {
+        checkRims();
         for (Block hedge : List.of(Botanikos.BOX_EDGING, Botanikos.YEW_HEDGE)) {
             check(hedge.getStateManager().getStates().size() == 512, "Unexpected saved hedge states");
             for (int layers = 1; layers <= 8; layers++) {
@@ -58,7 +60,49 @@ public final class HedgeSlopeTest implements BlockRenderView {
         RendererAccess.INSTANCE.registerRenderer(IndigoRenderer.INSTANCE);
         new HedgeSlopeTest().render(Botanikos.BOX_EDGING, TopiaryMesh.Species.BUXUS, "box_edging_repeat");
         new HedgeSlopeTest().render(Botanikos.YEW_HEDGE, TopiaryMesh.Species.YEW, "yew_hedge_repeat");
-        System.out.println("Hedge lighting, slope joins, roof heights, texture phases, cache and outlines passed.");
+        System.out.println("Hedge rims, lighting, slope joins, roof heights, texture phases, cache and outlines passed.");
+    }
+
+    private static void checkRims() {
+        // A clipped end can cut an elbow across several polygons. No strip should
+        // fold back on itself or leave a gap between the top and the sides.
+        for (int mask = 0; mask < 16; mask++) {
+            for (int rounded = 0; rounded < 16; rounded++) {
+                if ((mask & rounded) != rounded) continue;
+                var g = BoxEdgingMesh.geometry(mask, true, rounded, rounded);
+                float area = 0;
+                for (var face : g.roof()) {
+                    if (face.projection() % 3 != 0) continue;
+                    var a = face.a().position();
+                    var diagonal = face.c().position().minus(a);
+                    float first = face.b().position().minus(a).cross(diagonal).y();
+                    float second = diagonal.cross(face.d().position().minus(a)).y();
+                    check(first >= -1e-7f && second >= -1e-7f && face.normal().y() > 0, "Folded hedge rim");
+                    area += first + second;
+                }
+                for (var face : g.bottom()) {
+                    if (face.projection() == 0) {
+                        area += face.c().position().minus(face.a().position())
+                            .cross(face.d().position().minus(face.b().position())).y();
+                    }
+                }
+                check(Math.abs(area) < 2e-5f, "Roof coverage changed at " + mask + "/" + rounded);
+                for (int side = 0; side < 4; side++) {
+                    if ((mask & ~rounded & (1 << side)) == 0) continue;
+                    int axis = (side & 1) == 0 ? 2 : 0;
+                    int plane = side == 0 || side == 3 ? 0 : 1;
+                    var section = new HashSet<TopiaryMesh.Vec>();
+                    for (var f : g.roof()) {
+                        if (f.projection() % 3 != 0) continue;
+                        for (var v : List.of(f.a(), f.b(), f.c(), f.d())) {
+                            var p = v.position();
+                            if (p.component(axis) == plane && p.component(2 - axis) != .5f) section.add(p);
+                        }
+                    }
+                    check(section.size() == 6, "Missing shoulder at " + mask + "/" + rounded + "/" + side);
+                }
+            }
+        }
     }
 
     // The same saved state and texture phase must change slope when just the neighbours change.
@@ -106,11 +150,18 @@ public final class HedgeSlopeTest implements BlockRenderView {
             for (BlockPos pos : List.of(START, START.up())) {
                 model.emitBlockQuads(this, cells.get(pos), pos, null, capture);
                 int[] counts = new int[2];
+                float[] wallTop = {0};
                 capture.builder.build().forEach(quad -> {
                     checkLighting(quad);
-                    counts[quad.u(0) >= sprigs.getMinU() ? 1 : 0]++;
+                    boolean spray = quad.u(0) >= sprigs.getMinU();
+                    counts[spray ? 1 : 0]++;
+                    if (spray) return;
+                    for (int i = 0; i < 4; i++) {
+                        if (quad.z(i) == .25f) wallTop[0] = Math.max(wallTop[0], quad.y(i));
+                    }
                 });
                 check(counts[0] > 0 && counts[1] > 0, "Missing hedge wall or leaf sprays");
+                check(wallTop[0] == (pos.equals(START) ? 1 : 1 - BoxEdgingMesh.RIM), "Wrong rim on stack");
             }
         }
     }
@@ -240,6 +291,7 @@ public final class HedgeSlopeTest implements BlockRenderView {
         int axis = (side & 1) == 0 ? 2 : 0;
         int plane = side == 0 || side == 3 ? 0 : 1;
         int ends = 0;
+        float rim = BoxEdgingMesh.RIM;
         for (var face : faces) {
             for (var vertex : List.of(face.a(), face.b(), face.c(), face.d())) {
                 float u = BoxEdgingMesh.textureU(face, vertex, pos.getX(), pos.getY(), pos.getZ());
@@ -247,13 +299,20 @@ public final class HedgeSlopeTest implements BlockRenderView {
                 check(u >= 0 && u <= 1 && v >= 0 && v <= 1, "Hedge UV outside sprite");
                 var p = vertex.position();
                 if (!face.sprig()) checkPhase(pos, p, face.projection(), u, v);
-                if (face.projection() != 0 || face.normal().y() <= 0 || p.component(axis) != plane) continue;
-                check(Math.abs(pos.getY() + p.y() - seam) < 1e-5, "Wrong roof height at " + pos + " " + p);
-                if (p.component(2 - axis) == .25f) ends |= 1;
-                if (p.component(2 - axis) == .75f) ends |= 2;
+                if (face.sprig() || face.projection() % 3 != 0 || p.component(axis) != plane) continue;
+                float across = p.component(2 - axis);
+                double drop = seam - pos.getY() - p.y();
+                if (face.projection() == 0 && face.normal().y() > 0 && Math.abs(drop) < 1e-5) {
+                    if (across == .25f + rim) ends |= 1;
+                    if (across == .75f - rim) ends |= 2;
+                }
+                if (Math.abs(across - .5f) == .25f && drop > 0 && drop < .15) {
+                    if (across == .25f) ends |= 4;
+                    if (across == .75f) ends |= 8;
+                }
             }
         }
-        check(ends == 3, "Roof stops short of " + SIDES[side] + " edge at " + pos);
+        check(ends == 15, "Incomplete rounded roof at " + SIDES[side] + " edge at " + pos);
         Direction d = SIDES[side];
         var ray = Vec3d.ofCenter(pos).add(d.getOffsetX() * .46875, 0, d.getOffsetZ() * .46875);
         var hit = state.getOutlineShape(this, pos).raycast(ray.add(0, 1, 0), ray.add(0, -2, 0), pos);
