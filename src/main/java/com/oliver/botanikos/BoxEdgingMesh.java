@@ -19,10 +19,37 @@ final class BoxEdgingMesh {
     private static final float EPSILON = 0.000001f;
     private static final int SHOOT_DENSITY = 4;
     private static final float LINK_OVERHANG = 0.085f;
-    // Two facets approximate a quarter circle. The other two shells fit inside it.
-    static final float RIM = 5f / 64;
-    private static final float RIM_MID = RIM * (1 - (float) Math.sqrt(0.5));
     private static final Map<GeometryKey, Geometry> GEOMETRIES = new ConcurrentHashMap<>();
+
+    // Hedge-only colours keep the shared topiary leaves and sprigs unchanged.
+    enum Foliage {
+        BUXUS(5f / 64, .71f, .78f, .69f),
+        YEW(7f / 64, .41f, .59f, .56f);
+
+        final float radius, mid;
+        private final float red, green, blue;
+
+        Foliage(float radius, float red, float green, float blue) {
+            this.radius = radius;
+            // The midpoint of the two facets must stay outside the middle shell.
+            this.mid = radius * (1 - (float) Math.sqrt(0.5));
+            this.red = red;
+            this.green = green;
+            this.blue = blue;
+        }
+
+        static Foliage of(TopiaryMesh.Species species) {
+            return species == TopiaryMesh.Species.YEW ? YEW : BUXUS;
+        }
+
+        int rgb(int shade) {
+            return Math.round(red * shade) << 16 | Math.round(green * shade) << 8 | Math.round(blue * shade);
+        }
+
+        float inset(float t) {
+            return t < .5f ? 2 * t * mid : mid + (2 * t - 1) * (radius - mid);
+        }
+    }
 
     private enum Layer {
         OUTER(0, 1.0f),
@@ -85,7 +112,8 @@ final class BoxEdgingMesh {
         int roundedBase = tall ? belowShorterNeighbors & ~key : 0;
         int roundedTop = tall ? roundedBase | shorterNeighbors : 0;
         Profile covering = upper == NO_CONTACT ? null : new Profile(upper, shorterNeighbors & ~aboveProfile);
-        Geometry geometry = geometry(visible, tall, roundedBase, roundedTop);
+        Foliage foliage = Foliage.of(species);
+        Geometry geometry = geometry(visible, tall, roundedBase, roundedTop, foliage);
         List<Face> faces = new ArrayList<>(geometry.body);
         if (upper != NO_CONTACT) {
             faces.addAll(geometry.upperWalls);
@@ -109,9 +137,9 @@ final class BoxEdgingMesh {
                 faces.addAll(port.upper);
             }
         }
-        faces.addAll(covering == null ? geometry.roof : contact(new Profile(visible, roundedTop), covering, true));
+        faces.addAll(covering == null ? geometry.roof : contact(new Profile(visible, roundedTop), covering, true, foliage));
         faces.addAll(lower == NO_CONTACT ? geometry.bottom
-            : contact(new Profile(visible, roundedBase), new Profile(lower, belowShorterNeighbors), false));
+            : contact(new Profile(visible, roundedBase), new Profile(lower, belowShorterNeighbors), false, foliage));
         Accents accents = accents(visible, tall, roundedBase, roundedTop, key, covering,
             phaseIndex(worldX, worldY, worldZ), species);
         faces.addAll(accents.walls);
@@ -153,29 +181,17 @@ final class BoxEdgingMesh {
         }, REPEAT);
     }
 
-    static Geometry geometry(int key, boolean tall) {
-        return geometry(key, tall, 0, 0);
-    }
-
-    static Geometry geometry(int key, boolean tall, int roundedBase, int roundedTop) {
-        GeometryKey shape = new GeometryKey(key, tall, roundedBase & key & 15, roundedTop & key & 15);
+    static Geometry geometry(int key, boolean tall, int roundedBase, int roundedTop, Foliage foliage) {
+        GeometryKey shape = new GeometryKey(key, tall, roundedBase & key & 15, roundedTop & key & 15, foliage);
         return GEOMETRIES.computeIfAbsent(shape, BoxEdgingMesh::createGeometry);
     }
 
-    static List<Face> contact(int key, boolean tall, int neighbor, boolean top) {
-        Geometry geometry = geometry(key, tall);
-        if (neighbor == NO_CONTACT) {
-            return top ? geometry.roof : geometry.bottom;
-        }
-        return contact(new Profile(key, 0), new Profile(neighbor, 0), top);
-    }
-
-    static List<Face> contact(Profile owned, Profile neighbour, boolean top) {
+    static List<Face> contact(Profile owned, Profile neighbour, boolean top, Foliage foliage) {
         if (owned.equals(neighbour)) {
             return List.of();
         }
         List<Face> cap = new ArrayList<>();
-        if (top) closeSteps(cap, owned.key & ~owned.rounded & ~neighbour.key, 1);
+        if (top) closeSteps(cap, owned.key & ~owned.rounded & ~neighbour.key, 1, foliage);
         for (Layer layer : Layer.values()) {
             float y = top ? 1 - layer.inset : layer.inset;
             emitCap(cap, difference(footprint(owned, layer), footprint(neighbour, layer)), y, top, layer);
@@ -214,10 +230,10 @@ final class BoxEdgingMesh {
             List<List<Point>> crown = changed ? footprint(upper, layer) : base;
             List<Edge> baseEdges = outline(base, lower.rounded != 0);
             List<Edge> crownEdges = changed ? outline(crown, upper.rounded != 0) : baseEdges;
-            float wallTop = height - (layer == Layer.OUTER ? RIM : layer.inset);
+            float wallTop = height - (layer == Layer.OUTER ? shape.foliage.radius : layer.inset);
             if (layer == Layer.OUTER) {
-                roundedRoof(roof, crown, crownEdges, upper, height);
-                if (changed) closeSteps(body, upper.rounded & ~lower.rounded, 0.5f);
+                roundedRoof(roof, crown, crownEdges, upper, height, shape.foliage);
+                if (changed) closeSteps(body, upper.rounded & ~lower.rounded, 0.5f, shape.foliage);
             } else {
                 emitCap(roof, crown, height - layer.inset, true, layer);
             }
@@ -626,9 +642,10 @@ final class BoxEdgingMesh {
         if (!lower.equals(upper)) {
             List<List<Point>> base = footprint(lower, Layer.OUTER);
             int lowLinks = links & ~lower.rounded;
-            addEdgeAccents(walls, exposedEdges(base, lower, lowLinks), lower, 0, 0.5f, lowLinks, wallsRandom, species, 0);
+            addEdgeAccents(walls, exposedEdges(base, lower, lowLinks), lower, 0, 0.5f, lowLinks, wallsRandom, species, 0, false);
         }
-        addEdgeAccents(walls, edges, upper, lower.equals(upper) ? 0 : 0.5f, height, highLinks, wallsRandom, species, 0);
+        addEdgeAccents(walls, edges, upper, lower.equals(upper) ? 0 : 0.5f, height, highLinks, wallsRandom,
+            species, 0, covering == null);
         if (upper.equals(covering)) {
             return new Accents(List.copyOf(walls), List.of());
         }
@@ -642,7 +659,8 @@ final class BoxEdgingMesh {
         int roofShoots = SHOOT_DENSITY * Math.round(roofArea * 21.0f);
         // Keep the same number of shoots. Train some around the rim and keep
         // the remaining roots on the smaller flat top. Stacked contacts stay flat.
-        int rimShoots = covering == null ? roofShoots / 2 : 0;
+        Foliage foliage = Foliage.of(species);
+        int rimShoots = covering == null ? Math.round(roofShoots * (foliage == Foliage.YEW ? .65f : .5f)) : 0;
         for (int i = 0; i < roofShoots - rimShoots; i++) {
             Point point;
             do {
@@ -650,13 +668,13 @@ final class BoxEdgingMesh {
             } while (!containsPoint(outer, point));
             long shootSeed = random.nextLong();
             if (!containsPoint(blocker, point)) {
-                if (rimShoots > 0) point = point.mix(spine(point, upper), RIM / HALF_WIDTH);
+                if (rimShoots > 0) point = point.mix(spine(point, upper), foliage.radius / HALF_WIDTH);
                 addShoot(roof, point.at(height), new TopiaryMesh.Vec(0, 1, 0), 0.96f, 1.0f, highLinks,
                     new Random(shootSeed), species);
             }
         }
         if (rimShoots > 0) {
-            addEdgeAccents(roof, edges, upper, height - RIM, height, highLinks, random, species, rimShoots);
+            addEdgeAccents(roof, edges, upper, height - foliage.radius, height, highLinks, random, species, rimShoots, true);
         }
         return new Accents(List.copyOf(walls), List.copyOf(roof));
     }
@@ -666,7 +684,7 @@ final class BoxEdgingMesh {
     }
 
     private static void addEdgeAccents(List<Face> body, List<Edge> walls, Profile shape, float bottom, float top,
-                                       int links, Random random, TopiaryMesh.Species species, int rimShoots) {
+                                       int links, Random random, TopiaryMesh.Species species, int rimShoots, boolean exposedTop) {
         float length = 0;
         for (Edge wall : walls) {
             length += wall.length();
@@ -675,6 +693,10 @@ final class BoxEdgingMesh {
         if (shoots == 0) {
             return;
         }
+        Foliage foliage = Foliage.of(species);
+        // Keep the side sprays rooted below the wider yew curve. The full wall
+        // remains available where the next section sits directly on top.
+        float wallRange = top - bottom - (exposedTop && foliage == Foliage.YEW ? .075f + foliage.radius : .13f);
         Edge wall = walls.get(0);
         int wallIndex = 0;
         float offset = 0;
@@ -691,19 +713,15 @@ final class BoxEdgingMesh {
                 || (shape.rounded & WEST) != 0 && root.x < HALF_WIDTH;
             if (rimShoots > 0) {
                 float t = .12f + .76f * random.nextFloat();
-                float y = top - rimInset(1 - t);
-                Point p = root.mix(spine(root, shape), rimInset(t) / HALF_WIDTH);
+                float y = top - foliage.inset(1 - t);
+                Point p = root.mix(spine(root, shape), foliage.inset(t) / HALF_WIDTH);
                 var normal = wall.outward().scale(1 - t).offset(0, t, 0).normalized();
                 addShoot(body, p.at(y), normal, .82f + .14f * t, cap ? .70f : .9f, links, random, species);
             } else {
-                float y = bottom + 0.075f + random.nextFloat() * (top - bottom - 0.13f);
+                float y = bottom + 0.075f + random.nextFloat() * wallRange;
                 addShoot(body, root.at(y), wall.outward(), 0.82f, cap ? 0.70f : 1.0f, links, random, species);
             }
         }
-    }
-
-    private static float rimInset(float t) {
-        return t < .5f ? 2 * t * RIM_MID : RIM_MID + (2 * t - 1) * (RIM - RIM_MID);
     }
 
     private static void addShoot(List<Face> faces, TopiaryMesh.Vec root, TopiaryMesh.Vec normal,
@@ -820,28 +838,28 @@ final class BoxEdgingMesh {
     }
 
     private static void roundedRoof(List<Face> roof, List<List<Point>> patches, List<Edge> edges,
-                                    Profile shape, float height) {
+                                    Profile shape, float height, Foliage rim) {
         for (Edge edge : edges) {
             if (edge.port() != 0) continue;
             Point a = edge.a, b = edge.b;
             Point ca = spine(a, shape), cb = spine(b, shape);
-            Point ma = a.mix(ca, RIM_MID / HALF_WIDTH), mb = b.mix(cb, RIM_MID / HALF_WIDTH);
-            Point ta = a.mix(ca, RIM / HALF_WIDTH), tb = b.mix(cb, RIM / HALF_WIDTH);
+            Point ma = a.mix(ca, rim.mid / HALF_WIDTH), mb = b.mix(cb, rim.mid / HALF_WIDTH);
+            Point ta = a.mix(ca, rim.radius / HALF_WIDTH), tb = b.mix(cb, rim.radius / HALF_WIDTH);
             TopiaryMesh.Vec n = edge.outward();
             float side = wallTone(n), mid = (side + 0.97f) * .5f;
             boolean alongX = Math.abs(n.z()) >= Math.abs(n.x());
             // Use the same world-space projections as the wall and top respectively.
-            roof.add(new Face(rimWall(a, height - RIM, side, alongX),
-                rimWall(ma, height - RIM_MID, mid, alongX), rimWall(mb, height - RIM_MID, mid, alongX),
-                rimWall(b, height - RIM, side, alongX), false, false, alongX ? 3 : 6));
-            roof.add(new Face(rimTop(ma, height - RIM_MID, mid), rimTop(ta, height, 0.97f),
-                rimTop(tb, height, 0.97f), rimTop(mb, height - RIM_MID, mid), false, false, 0));
+            roof.add(new Face(rimWall(a, height - rim.radius, side, alongX),
+                rimWall(ma, height - rim.mid, mid, alongX), rimWall(mb, height - rim.mid, mid, alongX),
+                rimWall(b, height - rim.radius, side, alongX), false, false, alongX ? 3 : 6));
+            roof.add(new Face(rimTop(ma, height - rim.mid, mid), rimTop(ta, height, 0.97f),
+                rimTop(tb, height, 0.97f), rimTop(mb, height - rim.mid, mid), false, false, 0));
         }
         for (List<Point> patch : patches) {
             List<TopiaryMesh.Vertex> vertices = new ArrayList<>(patch.size());
             for (int i = patch.size() - 1; i >= 0; i--) {
                 Point p = patch.get(i);
-                vertices.add(rimTop(p.mix(spine(p, shape), RIM / HALF_WIDTH), height, .97f));
+                vertices.add(rimTop(p.mix(spine(p, shape), rim.radius / HALF_WIDTH), height, .97f));
             }
             emitPolygon(roof, vertices, false, false, 0);
         }
@@ -857,19 +875,19 @@ final class BoxEdgingMesh {
 
     // At a change in height the taller wall shows through just above the ends of
     // the two curved shoulders. Fill those two slivers without closing a level join.
-    private static void closeSteps(List<Face> faces, int mask, float height) {
+    private static void closeSteps(List<Face> faces, int mask, float height, Foliage rim) {
         for (int side = 0; side < 4; side++) {
             if ((mask & (1 << side)) == 0) continue;
             boolean alongX = (side & 1) == 0;
             for (int sign = -1; sign <= 1; sign += 2) {
                 float x = 0.5f - sign * HALF_WIDTH;
                 Point corner = new Point(x, 0).rotate(side);
-                Point middle = new Point(x + sign * RIM_MID, 0).rotate(side);
-                Point end = new Point(x + sign * RIM, 0).rotate(side);
-                var low = rimWall(corner, height - RIM, .80f, alongX);
+                Point middle = new Point(x + sign * rim.mid, 0).rotate(side);
+                Point end = new Point(x + sign * rim.radius, 0).rotate(side);
+                var low = rimWall(corner, height - rim.radius, .80f, alongX);
                 var top = rimWall(end, height, .80f, alongX);
                 var high = rimWall(corner, height, .80f, alongX);
-                var mid = rimWall(middle, height - RIM_MID, .80f, alongX);
+                var mid = rimWall(middle, height - rim.mid, .80f, alongX);
                 // The outline is concave. Do not let the renderer choose the diagonal.
                 int projection = alongX ? 3 : 6;
                 faces.add(new Face(high, sign > 0 ? top : low, mid, mid, false, false, projection));
@@ -959,7 +977,7 @@ final class BoxEdgingMesh {
         }
     }
 
-    private record GeometryKey(int key, boolean tall, int roundedBase, int roundedTop) {
+    private record GeometryKey(int key, boolean tall, int roundedBase, int roundedTop, Foliage foliage) {
     }
 
     record Accents(List<Face> walls, List<Face> roof) {

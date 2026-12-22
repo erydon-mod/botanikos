@@ -2,7 +2,7 @@
 
 ## Changed
 
-- Boxwood and yew hedges have gently rounded top edges, with leaves curling over the sides. Stacked sections keep a continuous wall of foliage.
+- Boxwood and yew hedges have darker green foliage and rounded top edges. Yew has a wider curve with more sprays of needles curling over the sides. Stacked sections keep a continuous wall of foliage.
 
 ## Fixed
 

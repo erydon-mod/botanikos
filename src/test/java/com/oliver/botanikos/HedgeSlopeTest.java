@@ -42,7 +42,7 @@ public final class HedgeSlopeTest implements BlockRenderView {
     private int reads;
 
     public static void main(String[] args) {
-        checkRims();
+        for (var foliage : BoxEdgingMesh.Foliage.values()) checkRims(foliage);
         for (Block hedge : List.of(Botanikos.BOX_EDGING, Botanikos.YEW_HEDGE)) {
             check(hedge.getStateManager().getStates().size() == 512, "Unexpected saved hedge states");
             for (int layers = 1; layers <= 8; layers++) {
@@ -63,13 +63,14 @@ public final class HedgeSlopeTest implements BlockRenderView {
         System.out.println("Hedge rims, lighting, slope joins, roof heights, texture phases, cache and outlines passed.");
     }
 
-    private static void checkRims() {
+    private static void checkRims(BoxEdgingMesh.Foliage foliage) {
+        check(foliage.mid < .035f, "Inner leaves protrude through the rounded edge");
         // A clipped end can cut an elbow across several polygons. No strip should
         // fold back on itself or leave a gap between the top and the sides.
         for (int mask = 0; mask < 16; mask++) {
             for (int rounded = 0; rounded < 16; rounded++) {
                 if ((mask & rounded) != rounded) continue;
-                var g = BoxEdgingMesh.geometry(mask, true, rounded, rounded);
+                var g = BoxEdgingMesh.geometry(mask, true, rounded, rounded, foliage);
                 float area = 0;
                 for (var face : g.roof()) {
                     if (face.projection() % 3 != 0) continue;
@@ -117,7 +118,14 @@ public final class HedgeSlopeTest implements BlockRenderView {
             var atlas = new BoxEdgingModels.AtlasMeshes(style, leaves, sprigs, leaves);
             var model = new BoxEdgingModels.EdgingModel(null, atlas, false);
             check(model.useAmbientOcclusion(), "Placed hedge forces flat lighting");
-            check(!new BoxEdgingModels.EdgingModel(null, atlas, true).useAmbientOcclusion(), "Inventory lighting changed");
+            var item = new BoxEdgingModels.EdgingModel(null, atlas, true);
+            check(!item.useAmbientOcclusion(), "Inventory lighting changed");
+            var foliage = BoxEdgingMesh.Foliage.of(species);
+            var icon = item.getQuads(null, null, null).get(0);
+            check(icon.hasColor() && icon.getVertexData()[3] == -1, "Item must receive its tint only once");
+            int colour = foliage.rgb(icon.getColorIndex());
+            var fallback = model.getQuads(hedge.getDefaultState(), null, null).get(0);
+            check(fallback.getVertexData()[3] == Integer.reverseBytes(colour << 8 | 255), "Inventory and block colours differ");
             var capture = new Capture();
             plant(hedge, START, 4, false);
             int flat = 0;
@@ -161,7 +169,8 @@ public final class HedgeSlopeTest implements BlockRenderView {
                     }
                 });
                 check(counts[0] > 0 && counts[1] > 0, "Missing hedge wall or leaf sprays");
-                check(wallTop[0] == (pos.equals(START) ? 1 : 1 - BoxEdgingMesh.RIM), "Wrong rim on stack");
+                float radius = species == TopiaryMesh.Species.YEW ? 7f / 64 : 5f / 64;
+                check(wallTop[0] == (pos.equals(START) ? 1 : 1 - radius), "Wrong rim on stack");
             }
         }
     }
@@ -170,6 +179,12 @@ public final class HedgeSlopeTest implements BlockRenderView {
         var material = quad.material();
         check(material.ambientOcclusion() == TriState.DEFAULT, "Hedge material overrides smooth lighting");
         check(!material.emissive() && material.disableDiffuse(), "Hedge leaf shading changed");
+        for (int i = 0; i < 4; i++) {
+            int colour = quad.color(i);
+            int green = (colour >> 8) & 255;
+            check((colour >>> 24) == 255 && green <= 200 && green > (colour & 255)
+                && green > ((colour >> 16) & 255), "Expected dark green hedge foliage");
+        }
     }
 
     @SuppressWarnings("removal")
@@ -291,7 +306,7 @@ public final class HedgeSlopeTest implements BlockRenderView {
         int axis = (side & 1) == 0 ? 2 : 0;
         int plane = side == 0 || side == 3 ? 0 : 1;
         int ends = 0;
-        float rim = BoxEdgingMesh.RIM;
+        float rim = BoxEdgingMesh.Foliage.of(species).radius;
         for (var face : faces) {
             for (var vertex : List.of(face.a(), face.b(), face.c(), face.d())) {
                 float u = BoxEdgingMesh.textureU(face, vertex, pos.getX(), pos.getY(), pos.getZ());

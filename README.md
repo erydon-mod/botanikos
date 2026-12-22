@@ -20,7 +20,9 @@ Automatic placement responds to the blocks you build. The vine never spreads on 
 
 Place **Boxwood Hedge** (`botanikos:box_edging`) or **Yew Hedge** (`botanikos:yew_hedge`) along a path or around a bed. A single row is half a block wide and half a block high. Adjacent pieces of the same species join across block boundaries. Two perpendicular neighbours form a rounded bend, and three or four form a junction. Both species use the matching topiary's 64-pixel foliage artwork on a continuous six-by-six repeat.
 
-Stack a second piece to make a two-block-high hedge. Leaves wrap over the gently rounded top edges. The sides stay straight between stacked pieces. Low edging meets the taller hedge in a single rise with a rounded end. Each further piece adds one block, up to the world's build height. A piece left on its own vertically returns to half height. Players can walk through the hedge and select it by its outline.
+Both hedges have dark green foliage. Yew has a cooler green and a softer curve along the top, with sprays of needles wrapping over the edges.
+
+Stack a second piece to make a two-block-high hedge. The sides stay straight between stacked pieces. Low edging meets the taller hedge in a single rise with a rounded end. Each further piece adds one block, up to the world's build height. A piece left on its own vertically returns to half height. Players can walk through the hedge and select it by its outline.
 
 Place the hedge directly on layered ground. A run follows rises and falls of up to two eighths of a block per step, including the step from a full block to a thin layer on the next level. Steeper changes leave rounded ends. Stack matching pieces to carry the slope along the top of a taller hedge.
 

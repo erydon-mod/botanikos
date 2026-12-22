@@ -44,13 +44,16 @@ final class BoxEdgingModels {
     static void register() {
         Block[] blocks = {Botanikos.BOX_EDGING, Botanikos.YEW_HEDGE};
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutoutMipped(), blocks);
-        ColorProviderRegistry.ITEM.register((stack, shade) -> shade * 0x00010101, blocks);
         Map<String, Style> styles = Map.of(
             Botanikos.BOX_EDGING_ID.getPath(), new Style(Botanikos.BOX_EDGING, TopiaryMesh.Species.BUXUS,
                 sprite("topiary_buxus"), sprite("topiary_buxus_sprig"), sprite("box_edging_repeat")),
             Botanikos.YEW_HEDGE_ID.getPath(), new Style(Botanikos.YEW_HEDGE, TopiaryMesh.Species.YEW,
                 sprite("topiary_yew"), sprite("topiary_yew_sprig"), sprite("yew_hedge_repeat"))
         );
+        for (Style style : styles.values()) {
+            var foliage = BoxEdgingMesh.Foliage.of(style.species);
+            ColorProviderRegistry.ITEM.register((stack, shade) -> foliage.rgb(shade), style.block);
+        }
         ModelLoadingPlugin.register(context -> {
             Map<Style, AtlasMeshes> atlases = new ConcurrentHashMap<>();
             context.modifyModelAfterBake().register((model, bake) -> {
@@ -208,6 +211,7 @@ final class BoxEdgingModels {
 
     static final class AtlasMeshes {
         private final Style style;
+        private final BoxEdgingMesh.Foliage foliage;
         private final Sprite leaves;
         private final Sprite sprigs;
         private final Sprite canopy;
@@ -223,6 +227,7 @@ final class BoxEdgingModels {
 
         AtlasMeshes(Style style, Sprite leaves, Sprite sprigs, Sprite sheet) {
             this.style = style;
+            foliage = BoxEdgingMesh.Foliage.of(style.species);
             this.leaves = leaves;
             this.sprigs = sprigs;
             useSheet = sheet.getContents().getId().equals(style.repeat.getTextureId());
@@ -236,7 +241,7 @@ final class BoxEdgingModels {
             if (existing != null) {
                 return existing;
             }
-            BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(key, tall, roundedBase, roundedTop);
+            BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(key, tall, roundedBase, roundedTop, foliage);
             Parts baked = new Parts(mesh(geometry.body(), layers, bend), mesh(geometry.roof(), layers, bend),
                 mesh(geometry.bottom(), layers, bend), mesh(geometry.upperWalls(), layers, bend),
                 mesh(geometry.lowerWalls(), layers, bend), geometry.ports().stream()
@@ -249,7 +254,7 @@ final class BoxEdgingModels {
         VanillaFaces fallback(int key, boolean tall, int layers) {
             return fallback.computeIfAbsent((key * 2 + (tall ? 1 : 0)) * 8 + layers - 1, id -> {
                 HedgeSlope bend = HedgeSlope.FLAT;
-                BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(key, tall);
+                BoxEdgingMesh.Geometry geometry = BoxEdgingMesh.geometry(key, tall, 0, 0, foliage);
                 List<BakedQuad> quads = new ArrayList<>(bake(BoxEdgingMesh.seat(geometry.body(), layers, bend), false));
                 quads.addAll(bake(BoxEdgingMesh.seat(geometry.upperWalls(), layers, bend), false));
                 quads.addAll(bake(BoxEdgingMesh.seat(geometry.lowerWalls(), layers, bend), false));
@@ -308,7 +313,7 @@ final class BoxEdgingModels {
             if (!join.owned.equals(join.neighbor)) {
                 Mesh existing = contact.getIfPresent(join);
                 if (existing == null) {
-                    Mesh baked = mesh(BoxEdgingMesh.contact(join.owned, join.neighbor, join.top), join.layers, join.bend);
+                    Mesh baked = mesh(BoxEdgingMesh.contact(join.owned, join.neighbor, join.top, foliage), join.layers, join.bend);
                     existing = contact.asMap().putIfAbsent(join, baked);
                     if (existing == null) {
                         existing = baked;
@@ -334,7 +339,7 @@ final class BoxEdgingModels {
 
         private void meshFace(QuadEmitter emitter, Sprite sprite, TopiaryMesh.Vec normal, int projection,
                               TopiaryMesh.Vertex a, TopiaryMesh.Vertex b, TopiaryMesh.Vertex c, TopiaryMesh.Vertex d) {
-            emitter.fromVanilla(TopiaryModels.bakeFace(a, b, c, d, sprite, normal, 0, 0, 0, 1, -1), material, null);
+            emitter.fromVanilla(hedgeFace(a, b, c, d, sprite, normal, -1), material, null);
             if (useSheet && projection >= 0) {
                 emitter.tag(projection + 1).uv(0, a.u(), a.v()).uv(1, b.u(), b.v())
                     .uv(2, c.u(), c.v()).uv(3, d.u(), d.v());
@@ -394,13 +399,27 @@ final class BoxEdgingModels {
                 TopiaryMesh.Vertex b = phased ? originUv(face, face.b()) : face.b();
                 TopiaryMesh.Vertex c = phased ? originUv(face, face.c()) : face.c();
                 TopiaryMesh.Vertex d = phased ? originUv(face, face.d()) : face.d();
-                quads.add(TopiaryModels.bakeFace(a, b, c, d, sprite, normal, 0, 0, 0, 1.0f, tint));
+                quads.add(hedgeFace(a, b, c, d, sprite, normal, tint));
                 if (face.doubleSided()) {
-                    quads.add(TopiaryModels.bakeFace(d, c, b, a, sprite, normal.scale(-1),
-                        0, 0, 0, 1.0f, tint));
+                    quads.add(hedgeFace(d, c, b, a, sprite, normal.scale(-1), tint));
                 }
             }
             return List.copyOf(quads);
+        }
+
+        private BakedQuad hedgeFace(TopiaryMesh.Vertex a, TopiaryMesh.Vertex b, TopiaryMesh.Vertex c,
+                                    TopiaryMesh.Vertex d, Sprite sprite, TopiaryMesh.Vec normal, int tint) {
+            BakedQuad face = TopiaryModels.bakeFace(a, b, c, d, sprite, normal, 0, 0, 0, 1, tint);
+            // Items receive the same colour from their tint provider. For blocks, convert the
+            // fresh quad's greyscale shades to packed ABGR once, before caching the mesh.
+            if (tint < 0) {
+                int[] vertices = face.getVertexData();
+                for (int i = 3; i < vertices.length; i += 8) {
+                    int rgb = foliage.rgb(vertices[i] & 255);
+                    vertices[i] = Integer.reverseBytes(rgb << 8 | 255);
+                }
+            }
+            return face;
         }
 
         private static TopiaryMesh.Vertex originUv(BoxEdgingMesh.Face face, TopiaryMesh.Vertex vertex) {
