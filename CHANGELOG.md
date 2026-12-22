@@ -1,3 +1,9 @@
+# Unreleased
+
+## Fixed
+
+- With Smooth Lighting on, lanterns cast a gradual light across boxwood and yew hedges instead of lighting up one square at a time.
+
 # ERYDON Botanikos 1.0.9
 
 ## Changed

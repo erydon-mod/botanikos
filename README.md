@@ -26,6 +26,8 @@ Place the hedge directly on layered ground. A run follows rises and falls of up 
 
 A single piece forms a circular column. Stack pieces in the same spot to make a taller round column. Adjacent pieces within reach join the run.
 
+Enable **Smooth Lighting** in Minecraft's video settings for a gradual falloff of lantern light across hedge sections.
+
 ### Topiary
 
 Choose a **Ball**, **Beehive** or **Cone** in either **Buxus (Boxwood)** or **Yew**. Beehives have a broad base and a domed crown. Cones taper to a rounded tip. Both curve under at the base to reveal a short woody stem.

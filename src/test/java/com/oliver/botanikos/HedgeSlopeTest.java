@@ -6,7 +6,9 @@ import java.util.Map;
 import net.fabricmc.fabric.api.renderer.v1.RendererAccess;
 import net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder;
 import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
+import net.fabricmc.fabric.api.renderer.v1.mesh.QuadView;
 import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
+import net.fabricmc.fabric.api.util.TriState;
 import net.fabricmc.fabric.impl.client.indigo.renderer.IndigoRenderer;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -53,23 +55,25 @@ public final class HedgeSlopeTest implements BlockRenderView {
             new HedgeSlopeTest().stack(hedge);
             new HedgeSlopeTest().junction(hedge);
         }
-        new HedgeSlopeTest().render();
-        System.out.println("Hedge slope joins, roof heights, texture phases, cache and outlines passed.");
+        RendererAccess.INSTANCE.registerRenderer(IndigoRenderer.INSTANCE);
+        new HedgeSlopeTest().render(Botanikos.BOX_EDGING, TopiaryMesh.Species.BUXUS, "box_edging_repeat");
+        new HedgeSlopeTest().render(Botanikos.YEW_HEDGE, TopiaryMesh.Species.YEW, "yew_hedge_repeat");
+        System.out.println("Hedge lighting, slope joins, roof heights, texture phases, cache and outlines passed.");
     }
 
     // The same saved state and texture phase must change slope when just the neighbours change.
-    private void render() {
-        RendererAccess.INSTANCE.registerRenderer(IndigoRenderer.INSTANCE);
-        var id = new Identifier("botanikos", "block/box_edging_repeat");
+    private void render(Block hedge, TopiaryMesh.Species species, String texture) {
+        var id = new Identifier("botanikos", "block/" + texture);
         try (var contents = new SpriteContents(id, new SpriteDimensions(64, 64),
                 new NativeImage(64, 64, false), AnimationResourceMetadata.EMPTY)) {
             var spriteId = new SpriteIdentifier(id, id);
-            var hedge = Botanikos.BOX_EDGING;
-            var style = new BoxEdgingModels.Style(hedge, TopiaryMesh.Species.BUXUS, spriteId, spriteId, spriteId);
+            var style = new BoxEdgingModels.Style(hedge, species, spriteId, spriteId, spriteId);
             Sprite leaves = new Sprite(id, contents, 1024, 1024, 256, 256) {};
             Sprite sprigs = new Sprite(id, contents, 1024, 1024, 512, 256) {};
             var atlas = new BoxEdgingModels.AtlasMeshes(style, leaves, sprigs, leaves);
             var model = new BoxEdgingModels.EdgingModel(null, atlas, false);
+            check(model.useAmbientOcclusion(), "Placed hedge forces flat lighting");
+            check(!new BoxEdgingModels.EdgingModel(null, atlas, true).useAmbientOcclusion(), "Inventory lighting changed");
             var capture = new Capture();
             plant(hedge, START, 4, false);
             int flat = 0;
@@ -84,6 +88,7 @@ public final class HedgeSlopeTest implements BlockRenderView {
                 float[] roof = {-1};
                 capture.builder.build().forEach(quad -> {
                     quads[0]++;
+                    checkLighting(quad);
                     if (quad.u(0) >= sprigs.getMinU()) return;
                     for (int i = 0; i < 4; i++) {
                         check(quad.u(i) >= leaves.getMinU() && quad.u(i) <= leaves.getMaxU(), "Stale atlas UV");
@@ -93,9 +98,27 @@ public final class HedgeSlopeTest implements BlockRenderView {
                 check(roof[0] == rise / 16f, "Cached roof at wrong height for " + rise);
                 if (rise == 0) flat = quads[0];
                 check(quads[0] <= flat + 24, "Excess slope geometry");
-                System.out.println("Hedge Indigo straight, rise " + rise + " eighths, " + quads[0] + " quads");
+                System.out.println(species + " Indigo straight, rise " + rise + " eighths, " + quads[0] + " quads");
+            }
+
+            // Check both tiers of a continuous wall, including the separately cached leaf sprays.
+            for (int x = -1; x <= 1; x++) plant(hedge, START.add(x, 0, 0), 8, true);
+            for (BlockPos pos : List.of(START, START.up())) {
+                model.emitBlockQuads(this, cells.get(pos), pos, null, capture);
+                int[] counts = new int[2];
+                capture.builder.build().forEach(quad -> {
+                    checkLighting(quad);
+                    counts[quad.u(0) >= sprigs.getMinU() ? 1 : 0]++;
+                });
+                check(counts[0] > 0 && counts[1] > 0, "Missing hedge wall or leaf sprays");
             }
         }
+    }
+
+    private static void checkLighting(QuadView quad) {
+        var material = quad.material();
+        check(material.ambientOcclusion() == TriState.DEFAULT, "Hedge material overrides smooth lighting");
+        check(!material.emissive() && material.disableDiffuse(), "Hedge leaf shading changed");
     }
 
     @SuppressWarnings("removal")

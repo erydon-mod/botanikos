@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:block/block",
-  "ambientocclusion": false,
+  "ambientocclusion": true,
   "textures": {
     "particle": "botanikos:block/topiary_buxus",
     "foliage": "botanikos:block/topiary_buxus"

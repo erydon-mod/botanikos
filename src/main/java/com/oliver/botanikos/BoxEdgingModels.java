@@ -19,7 +19,6 @@ import net.fabricmc.fabric.api.renderer.v1.mesh.MeshBuilder;
 import net.fabricmc.fabric.api.renderer.v1.mesh.QuadEmitter;
 import net.fabricmc.fabric.api.renderer.v1.model.ForwardingBakedModel;
 import net.fabricmc.fabric.api.renderer.v1.render.RenderContext;
-import net.fabricmc.fabric.api.util.TriState;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.render.RenderLayer;
@@ -97,7 +96,9 @@ final class BoxEdgingModels {
 
         @Override
         public boolean useAmbientOcclusion() {
-            return false;
+            // Inset walls otherwise get one block-light value across the entire face.
+            // Let the renderer interpolate the lightmap, keeping the baked leaf tones.
+            return inventory == null;
         }
 
         @Override
@@ -212,7 +213,7 @@ final class BoxEdgingModels {
         private final RenderContext.QuadTransform[] phases;
         private final Renderer renderer = RendererAccess.INSTANCE.getRenderer();
         private final RenderMaterial material = renderer == null ? null : renderer.materialFinder()
-            .blendMode(BlendMode.CUTOUT_MIPPED).ambientOcclusion(TriState.FALSE).find();
+            .blendMode(BlendMode.CUTOUT_MIPPED).find();
         private final Cache<PartKey, Parts> parts = CacheBuilder.newBuilder().maximumSize(384).build();
         private final Map<Integer, VanillaFaces> fallback = new ConcurrentHashMap<>();
         private final Cache<Contact, Mesh> contact = CacheBuilder.newBuilder().maximumSize(512).build();
