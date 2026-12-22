@@ -4,6 +4,7 @@ local northSouth = $boolean(North-south mowing,true)$
 local reverseFirst = $boolean(Start in reverse,false)$
 
 $category('Checkerboard squares')$
+local fourDirections = $boolean(Four directions,true)$
 local squareSize = $int(Square size,3,1,64)$
 local startX = $int(Start X,0,-64,64)$
 local startZ = $int(Start Z,0,-64,64)$
@@ -377,7 +378,15 @@ if checkerboard then
     squareSize = math.max(1, squareSize)
     local column = math.floor((x - startX) / squareSize)
     local row = math.floor((z - startZ) / squareSize)
-    isForward = ((column + row) % 2 == 0) ~= reverseFirst
+    if fourDirections then
+        -- Clockwise around each 2x2 group: N E on the top row, W S below.
+        -- Choose the starting direction before turning the other diagonal.
+        local band = northSouth and row or column
+        isForward = (band % 2 == 0) ~= reverseFirst
+        if column % 2 ~= row % 2 then northSouth = not northSouth end
+    else
+        isForward = ((column + row) % 2 == 0) ~= reverseFirst
+    end
 else
     local across = northSouth and x or z
     forwardWidth = math.max(1, forwardWidth)

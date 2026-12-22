@@ -2,7 +2,7 @@
 
 ## Added
 
-- The [Axiom mowing brush](tools/axiom/README.md) can now mow a checkerboard. Choose the square size and starting corner to line it up with your lawn. Load the updated script in Axiom to use it with your existing Botanikos installation.
+- The [Axiom mowing brush](tools/axiom/README.md) can now mow a checkerboard with the grass leaning in four directions. Choose the square size and starting corner, or switch off **Four directions** for a two-direction pattern. Load the updated script in Axiom to use it with your existing Botanikos installation.
 
 # ERYDON Botanikos 1.0.10
 
