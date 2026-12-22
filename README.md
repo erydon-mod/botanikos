@@ -1,10 +1,27 @@
-# ERYDON Botanikos 1.0.10
+# ERYDON Botanikos 1.0.11
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
-Botanikos adds climbing wisteria, boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look for the animated **B** on the **ERYDON Botanikos** Creative tab. All twelve items are also in **Natural Blocks**.
+Botanikos adds ornamental grasses, climbing wisteria, boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look for the animated **B** on the **ERYDON Botanikos** Creative tab. All sixteen items are also in **Natural Blocks**.
 
 If you use Mod Menu, select **ERYDON Botanikos** and open its configuration screen. The Botanikos plaque appears above links to this guide and the issue tracker. Earlier builds use **Botanikos** in both Mod Menu and Creative.
+
+### Ornamental grasses
+
+![The four grasses at 1½, 2½ and 3½ blocks, rendered from the mod's models](docs/ornamental-grasses.png)
+
+| Grass | Appearance | Block ID |
+| --- | --- | --- |
+| Pampas Grass | Broad ivory plumes | `botanikos:pampas_grass` |
+| Dark Fountain Grass | Arching dark seed heads | `botanikos:dark_fountain_grass` |
+| Pink Miscanthus | Branching pink fans | `botanikos:pink_miscanthus` |
+| Feather Reed Grass | Narrow golden spikes | `botanikos:feather_reed_grass` |
+
+Each grass starts at **2½ blocks** tall. Right-click it with the same item to cycle through **3½**, **1½** and **2½** blocks. Each size uses 64 pixels per block. Larger clumps spread wider and have more blades and flower heads. Three planes meet along each plume to keep it full from the side.
+
+Each plant uses one block at the root, fits layered ground and lets you walk through it. Aim at the body or the central plumes to select it. The outermost tips leave room to work on the next block.
+
+Each size has six layouts. Botanikos uses Synapheia's staggered position rule with two groups of three, so neighbouring blocks get different layouts and a plant keeps its appearance when the world reloads. This works independently of ERYDON.
 
 ### Wisteria
 
@@ -68,9 +85,9 @@ Use the [Axiom mowing brush](tools/axiom/README.md) to mow stripes or a checkerb
 
 Use Minecraft 1.20.1 with Java 17 or later, Fabric Loader 0.16.10 or later and Fabric API 0.92.11+1.20.1 or later for this Minecraft version. Put the Botanikos JAR in the profile’s `mods` folder. For multiplayer, install Botanikos on the server and each client.
 
-Clients running Sodium 0.5.x also need Indium for the lawn slopes, directional fronds, hedge joins and connected wisteria. Botanikos works independently of the other ERYDON mods. Axiom, Iris and Mod Menu are optional.
+Clients running Sodium 0.5.x also need Indium for the ornamental grass variations, lawn slopes, directional fronds, hedge joins and connected wisteria. Axiom, Iris and Mod Menu are optional.
 
-With Iris and a compatible Complementary shader, wisteria leaves and flowers, hedge leaves, topiary crowns and raised lawn blades use the shader's leaf lighting. Light can soften the edges while the cutout textures keep their original coverage.
+With Iris and a compatible Complementary shader, ornamental grasses, wisteria leaves and flowers, hedge leaves, topiary crowns and raised lawn blades use the shader's leaf lighting. Light can soften the edges while the cutout textures keep their original coverage.
 
 See the [release notes](CHANGELOG.md). To [report a problem](https://github.com/erydon-mod/botanikos/issues), include your Minecraft, Fabric and Botanikos versions and the steps to reproduce it. For a rendering issue, include your renderer, shaders and a screenshot if possible.
 
@@ -80,7 +97,9 @@ To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./g
 
 The build checks wisteria connections and mesh reuse, topiary meshes and selection outlines, lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat verifyWisteria` for a breakdown of the geometry used in sample vine layouts. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
 
-Run `gradlew.bat verifyHedgeSlopes` to check sloping hedge joins, texture alignment, selection and mesh reuse. Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server tests use a disposable Fabric GameTest world. They check that hedges follow changes to the ground, that you can select a raised hedge edge and a wisteria stem over a low layer, and that medium and large topiary survive conversion and reloading across a chunk boundary. The report is in `build/test-results/topiary-migration/result.xml`.
+Run `gradlew.bat verifyOrnamentalGrasses` to check all 72 grass layouts, texture coverage, selection by position and rendering with Indigo. Run `gradlew.bat verifyHedgeSlopes` to check sloping hedge joins, texture alignment, selection and mesh reuse.
+
+Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server tests use a disposable Fabric GameTest world. They cover grass planting and resizing, hedges following changes to the ground, selection over low layers, and medium and large topiary surviving conversion and reloading across a chunk boundary. The report is in `build/test-results/topiary-migration/result.xml`.
 
 If a sync service locks the build folder, set `-PbotanikosBuildDir=<local output directory>` to keep generated files outside the synced repository.
 

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "botanikos:block/ornamental_grass/dark_fountain_grass"
+  }
+}

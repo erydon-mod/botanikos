@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cross",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "botanikos:block/ornamental_grass/pampas_grass",
+    "cross": "botanikos:block/ornamental_grass/pampas_grass"
+  }
+}

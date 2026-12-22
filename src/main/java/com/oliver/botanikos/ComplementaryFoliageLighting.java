@@ -1,5 +1,6 @@
 package com.oliver.botanikos;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.StringJoiner;
 import java.util.regex.Pattern;
@@ -14,13 +15,7 @@ public final class ComplementaryFoliageLighting {
     public static final boolean ENABLED = Boolean.parseBoolean(System.getProperty("botanikos.foliageLighting", "true"));
     private static final Identifier BUXUS_CROWN = sprite("topiary_buxus");
     private static final Identifier YEW_CROWN = sprite("topiary_yew");
-    public static final List<Identifier> SPRITES = List.of(
-        BUXUS_CROWN, sprite("topiary_buxus_sprig"),
-        YEW_CROWN, sprite("topiary_yew_sprig"),
-        sprite("box_edging_repeat"), sprite("yew_hedge_repeat"),
-        sprite("wisteria_leaves"), sprite("wisteria_spray"), sprite("wisteria_flowers"), sprite("wisteria_flowers_white"),
-        sprite("mowed_lawn_fronds"), sprite("mowed_lawn_blades"), sprite("mowed_lawn_blades_profile")
-    );
+    public static final List<Identifier> SPRITES = foliageSprites();
     private static final String VERTEX_VARYING = "flat out vec2 midCoord;";
     private static final String FRAGMENT_VARYING = "flat in vec2 midCoord;";
     private static final String VERTEX_MIDPOINT = "midCoord = (gl_TextureMatrix[0] * mc_midTexCoord).st;";
@@ -35,6 +30,20 @@ public final class ComplementaryFoliageLighting {
         + "centerShadowBias, subsurfaceMode, smoothnessG, highlightMult, emission\\);");
 
     private ComplementaryFoliageLighting() {
+    }
+
+    private static List<Identifier> foliageSprites() {
+        List<Identifier> sprites = new ArrayList<>(List.of(
+            BUXUS_CROWN, sprite("topiary_buxus_sprig"),
+            YEW_CROWN, sprite("topiary_yew_sprig"),
+            sprite("box_edging_repeat"), sprite("yew_hedge_repeat"),
+            sprite("wisteria_leaves"), sprite("wisteria_spray"), sprite("wisteria_flowers"), sprite("wisteria_flowers_white"),
+            sprite("mowed_lawn_fronds"), sprite("mowed_lawn_blades"), sprite("mowed_lawn_blades_profile")
+        ));
+        for (int page = 0; page < OrnamentalGrassMesh.PAGE_COUNT; page++) {
+            sprites.add(new Identifier("botanikos", OrnamentalGrassMesh.pagePath(page)));
+        }
+        return List.copyOf(sprites);
     }
 
     private static Identifier sprite(String name) {

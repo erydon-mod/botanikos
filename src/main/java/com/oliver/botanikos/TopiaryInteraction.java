@@ -23,7 +23,8 @@ public final class TopiaryInteraction {
             return center;
         }
         double reach = Math.sqrt(reachSquared);
-        if (distanceSquared > (reach + 3.0) * (reach + 3.0)) {
+        // A large grass plume can be three blocks above the anchor centre and slightly off-axis.
+        if (distanceSquared > (reach + 3.5) * (reach + 3.5)) {
             return center;
         }
         if (clicked != null && !(clicked.squaredDistanceTo(eye) <= reachSquared + 0.0001)) {

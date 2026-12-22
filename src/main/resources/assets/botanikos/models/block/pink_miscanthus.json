@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cross",
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "botanikos:block/ornamental_grass/pink_miscanthus",
+    "cross": "botanikos:block/ornamental_grass/pink_miscanthus"
+  }
+}

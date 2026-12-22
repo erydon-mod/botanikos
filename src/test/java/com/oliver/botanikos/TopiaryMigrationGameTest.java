@@ -8,12 +8,14 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.item.AutomaticItemPlacementContext;
+import net.minecraft.item.BlockItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Properties;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -22,6 +24,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 import net.minecraft.world.chunk.ChunkStatus;
 
 /** The old medium and large IDs stored each part in a separate block, even across chunk borders. */
@@ -116,6 +119,54 @@ public final class TopiaryMigrationGameTest {
             "Wisteria root was not selectable below its planting cell");
         var closer = new BlockHitResult(start.add(.25, 0, 0), Direction.WEST, anchor.down().west(), false);
         test.assertTrue(TopiaryRaycast.findCloser(world, start, end, closer) == closer, "Ignored nearer block");
+        test.complete();
+    }
+
+    @GameTest(templateName = FabricGameTest.EMPTY_STRUCTURE)
+    public void ornamentalGrasses(TestContext test) {
+        var world = test.getWorld();
+        var player = test.createMockCreativePlayer();
+        BlockPos anchor = test.getAbsolutePos(new BlockPos(3, 2, 3));
+        for (var species : OrnamentalGrass.values()) {
+            var grass = Botanikos.grass(species);
+            world.setBlockState(anchor.down(), Botanikos.MOWED_LAWN_LAYER.getDefaultState()
+                .with(Properties.LAYERS, 1), FLAGS);
+            var placement = new AutomaticItemPlacementContext(world, anchor, Direction.SOUTH,
+                new ItemStack(grass), Direction.UP);
+            test.assertTrue(((BlockItem) grass.asItem()).place(placement).isAccepted(), "Could not plant " + species);
+            var planted = world.getBlockState(anchor);
+            test.assertTrue(planted.isOf(grass) && planted.get(OrnamentalGrassBlock.SIZE) == 2
+                && OrnamentalGrassBlock.verticalOffset(planted) == -.875f, "Incorrect planting height for " + species);
+            test.assertTrue(planted.getCollisionShape(world, anchor).isEmpty(), "Cannot walk through " + species);
+
+            Vec3d root = Vec3d.ofCenter(anchor.down());
+            var hit = TopiaryRaycast.findCloser(world, root.add(-1, 0, 0), root.add(1, 0, 0), null);
+            test.assertTrue(hit != null && hit.getBlockPos().equals(anchor), "Unselectable grass below its anchor");
+            var other = species == OrnamentalGrass.REED ? OrnamentalGrass.PAMPAS : OrnamentalGrass.REED;
+            player.setStackInHand(Hand.MAIN_HAND, new ItemStack(Botanikos.grass(other)));
+            test.assertFalse(planted.onUse(world, player, Hand.MAIN_HAND, hit).isAccepted(), "Wrong grass resized clump");
+
+            world.setBlockState(anchor.down(), Botanikos.MOWED_LAWN.getDefaultState(), Block.NOTIFY_ALL);
+            player.setStackInHand(Hand.MAIN_HAND, new ItemStack(grass));
+            for (int next : new int[] {3, 1, 2}) {
+                var current = world.getBlockState(anchor);
+                test.assertTrue(current.get(Properties.LAYERS) == 8, "Grass did not follow raised ground");
+                var centre = Vec3d.ofCenter(anchor);
+                var body = TopiaryRaycast.findCloser(world, centre.add(-2, 0, 0), centre.add(2, 0, 0), null);
+                test.assertTrue(body != null && current.onUse(world, player, Hand.MAIN_HAND, body).isAccepted()
+                    && world.getBlockState(anchor).get(OrnamentalGrassBlock.SIZE) == next, "Failed to resize " + species);
+                if (next == 3) {
+                    Vec3d plume = Vec3d.ofBottomCenter(anchor).add(0, 3.25, 0);
+                    var top = world.raycast(new RaycastContext(plume.add(-1, 0, 0), plume.add(1, 0, 0),
+                        RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, player));
+                    test.assertTrue(top.getType() == HitResult.Type.BLOCK && top.getBlockPos().equals(anchor),
+                        "Cannot select the tallest plumes of " + species);
+                    test.assertTrue(world.isAir(anchor.up()) && world.isAir(anchor.up(2)) && world.isAir(anchor.up(3)),
+                        "Tall grass occupied extra cells");
+                }
+            }
+            world.removeBlock(anchor, false);
+        }
         test.complete();
     }
 

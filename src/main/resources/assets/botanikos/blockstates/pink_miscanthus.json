@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "layers=1,size=1": { "model": "botanikos:block/pink_miscanthus", "weight": 1 },
+    "layers=2,size=1": { "model": "botanikos:block/pink_miscanthus", "weight": 2 },
+    "layers=3,size=1": { "model": "botanikos:block/pink_miscanthus", "weight": 3 },
+    "layers=4,size=1": { "model": "botanikos:block/pink_miscanthus", "weight": 4 },
+    "layers=5,size=1": { "model": "botanikos:block/pink_miscanthus", "weight": 5 },
+    "layers=6,size=1": { "model": "botanikos:block/pink_miscanthus", "weight": 6 },
+    "layers=7,size=1": { "model": "botanikos:block/pink_miscanthus", "weight": 7 },
+    "layers=8,size=1": { "model": "botanikos:block/pink_miscanthus", "weight": 8 },
+    "layers=1,size=2": { "model": "botanikos:block/pink_miscanthus", "weight": 9 },
+    "layers=2,size=2": { "model": "botanikos:block/pink_miscanthus", "weight": 10 },
+    "layers=3,size=2": { "model": "botanikos:block/pink_miscanthus", "weight": 11 },
+    "layers=4,size=2": { "model": "botanikos:block/pink_miscanthus", "weight": 12 },
+    "layers=5,size=2": { "model": "botanikos:block/pink_miscanthus", "weight": 13 },
+    "layers=6,size=2": { "model": "botanikos:block/pink_miscanthus", "weight": 14 },
+    "layers=7,size=2": { "model": "botanikos:block/pink_miscanthus", "weight": 15 },
+    "layers=8,size=2": { "model": "botanikos:block/pink_miscanthus", "weight": 16 },
+    "layers=1,size=3": { "model": "botanikos:block/pink_miscanthus", "weight": 17 },
+    "layers=2,size=3": { "model": "botanikos:block/pink_miscanthus", "weight": 18 },
+    "layers=3,size=3": { "model": "botanikos:block/pink_miscanthus", "weight": 19 },
+    "layers=4,size=3": { "model": "botanikos:block/pink_miscanthus", "weight": 20 },
+    "layers=5,size=3": { "model": "botanikos:block/pink_miscanthus", "weight": 21 },
+    "layers=6,size=3": { "model": "botanikos:block/pink_miscanthus", "weight": 22 },
+    "layers=7,size=3": { "model": "botanikos:block/pink_miscanthus", "weight": 23 },
+    "layers=8,size=3": { "model": "botanikos:block/pink_miscanthus", "weight": 24 }
+  }
+}

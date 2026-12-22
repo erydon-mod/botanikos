@@ -1,5 +1,7 @@
 package com.oliver.botanikos;
 
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
@@ -31,6 +33,11 @@ public final class Botanikos implements ModInitializer {
     static final Block YEW_HEDGE = hedge(YEW_HEDGE_ID, MapColor.DARK_GREEN);
     static final Block WISTERIA = wisteria();
     static final Block WHITE_WISTERIA = wisteria();
+    private static final EnumMap<OrnamentalGrass, OrnamentalGrassBlock> GRASSES = new EnumMap<>(OrnamentalGrass.class);
+
+    public static OrnamentalGrassBlock grass(OrnamentalGrass species) {
+        return GRASSES.get(species);
+    }
 
     public static boolean isLegacyTopiary(Block block) {
         return TopiaryBlock.isLegacyState(block.getDefaultState());
@@ -39,7 +46,7 @@ public final class Botanikos implements ModInitializer {
     @Override
     public void onInitialize() {
         LegacyTopiary.register();
-        List<Item> gardenItems = List.of(
+        List<Item> gardenItems = new ArrayList<>(List.of(
             registerBlockItem(MOWED_LAWN_ID, MOWED_LAWN),
             registerBlockItem(MOWED_LAWN_LAYER_ID, MOWED_LAWN_LAYER),
             registerPlantedItem(BOX_EDGING_ID, BOX_EDGING),
@@ -51,7 +58,14 @@ public final class Botanikos implements ModInitializer {
             registerTopiary(TopiaryForm.CONE, "buxus", MapColor.GREEN),
             registerTopiary(TopiaryForm.CONE, "yew", MapColor.DARK_GREEN),
             registerPlantedItem(WISTERIA_ID, WISTERIA),
-            registerPlantedItem(WHITE_WISTERIA_ID, WHITE_WISTERIA));
+            registerPlantedItem(WHITE_WISTERIA_ID, WHITE_WISTERIA)));
+        for (OrnamentalGrass species : OrnamentalGrass.values()) {
+            var block = new OrnamentalGrassBlock(AbstractBlock.Settings.create().mapColor(MapColor.PALE_GREEN)
+                .strength(0.2f).nonOpaque().noCollision().sounds(BlockSoundGroup.GRASS)
+                .pistonBehavior(PistonBehavior.BLOCK), species);
+            GRASSES.put(species, block);
+            gardenItems.add(registerPlantedItem(new Identifier("botanikos", species.path()), block));
+        }
 
         Item emblem = Registry.register(Registries.ITEM, new Identifier("botanikos", "emblem"),
             new Item(new Item.Settings()));

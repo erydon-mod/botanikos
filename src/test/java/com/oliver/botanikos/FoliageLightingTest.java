@@ -27,6 +27,11 @@ public final class FoliageLightingTest {
         """;
 
     public static void main(String[] args) {
+        for (int page = 0; page < OrnamentalGrassMesh.PAGE_COUNT; page++) {
+            String path = OrnamentalGrassMesh.pagePath(page);
+            check(ComplementaryFoliageLighting.SPRITES.stream().anyMatch(sprite -> sprite.getPath().equals(path)),
+                "Missing grass lighting for " + path);
+        }
         verify("gbuffers_terrain", LEGACY);
         verify("gbuffers_terrain", CURRENT);
         verify("gbuffers_terrain_cutout", CURRENT);

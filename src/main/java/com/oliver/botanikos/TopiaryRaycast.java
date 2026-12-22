@@ -42,7 +42,7 @@ public final class TopiaryRaycast {
     }
 
     private static boolean hasWideOutline(BlockState state) {
-        return TopiaryBlock.isCrownAnchor(state);
+        return state.getBlock() instanceof OrnamentalGrassBlock || TopiaryBlock.isCrownAnchor(state);
     }
 
     public static BlockHitResult cast(World world, RaycastContext context, Supplier<BlockHitResult> vanillaRay) {
@@ -111,9 +111,9 @@ public final class TopiaryRaycast {
             if (stopAtUnloaded && (world.isOutOfHeightLimit(cell.getY()) || !isTraversable(cell))) {
                 return BlockHitResult.createMissed(start, Direction.UP, cell.toImmutable());
             }
-            // The crown may cross a cell sideways, two cells upward, or one cell down on a low planting bed.
+            // Grass plumes can reach three cells above the anchor. A low planting bed reaches one below.
             int minX = cell.getX() - 1;
-            int minY = cell.getY() - 2;
+            int minY = cell.getY() - 3;
             int minZ = cell.getZ() - 1;
             int maxX = cell.getX() + 1;
             int maxY = cell.getY() + 1;

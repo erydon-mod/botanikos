@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "layers=1,size=1": { "model": "botanikos:block/dark_fountain_grass", "weight": 1 },
+    "layers=2,size=1": { "model": "botanikos:block/dark_fountain_grass", "weight": 2 },
+    "layers=3,size=1": { "model": "botanikos:block/dark_fountain_grass", "weight": 3 },
+    "layers=4,size=1": { "model": "botanikos:block/dark_fountain_grass", "weight": 4 },
+    "layers=5,size=1": { "model": "botanikos:block/dark_fountain_grass", "weight": 5 },
+    "layers=6,size=1": { "model": "botanikos:block/dark_fountain_grass", "weight": 6 },
+    "layers=7,size=1": { "model": "botanikos:block/dark_fountain_grass", "weight": 7 },
+    "layers=8,size=1": { "model": "botanikos:block/dark_fountain_grass", "weight": 8 },
+    "layers=1,size=2": { "model": "botanikos:block/dark_fountain_grass", "weight": 9 },
+    "layers=2,size=2": { "model": "botanikos:block/dark_fountain_grass", "weight": 10 },
+    "layers=3,size=2": { "model": "botanikos:block/dark_fountain_grass", "weight": 11 },
+    "layers=4,size=2": { "model": "botanikos:block/dark_fountain_grass", "weight": 12 },
+    "layers=5,size=2": { "model": "botanikos:block/dark_fountain_grass", "weight": 13 },
+    "layers=6,size=2": { "model": "botanikos:block/dark_fountain_grass", "weight": 14 },
+    "layers=7,size=2": { "model": "botanikos:block/dark_fountain_grass", "weight": 15 },
+    "layers=8,size=2": { "model": "botanikos:block/dark_fountain_grass", "weight": 16 },
+    "layers=1,size=3": { "model": "botanikos:block/dark_fountain_grass", "weight": 17 },
+    "layers=2,size=3": { "model": "botanikos:block/dark_fountain_grass", "weight": 18 },
+    "layers=3,size=3": { "model": "botanikos:block/dark_fountain_grass", "weight": 19 },
+    "layers=4,size=3": { "model": "botanikos:block/dark_fountain_grass", "weight": 20 },
+    "layers=5,size=3": { "model": "botanikos:block/dark_fountain_grass", "weight": 21 },
+    "layers=6,size=3": { "model": "botanikos:block/dark_fountain_grass", "weight": 22 },
+    "layers=7,size=3": { "model": "botanikos:block/dark_fountain_grass", "weight": 23 },
+    "layers=8,size=3": { "model": "botanikos:block/dark_fountain_grass", "weight": 24 }
+  }
+}
