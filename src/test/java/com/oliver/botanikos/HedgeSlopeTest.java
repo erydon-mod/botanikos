@@ -82,22 +82,29 @@ public final class HedgeSlopeTest implements BlockRenderView {
             for (BlockPos corner : List.of(START.add(dir.dx, 0, 0), START.add(0, 0, dir.dz))) {
                 cells.put(corner, Blocks.STONE.getDefaultState());
                 checkLink(START, target, dir, true);
-                cells.put(corner, hedge.getDefaultState());
-                checkLink(START, target, dir, false);
+                for (Block nearer : List.of(hedge, other)) {
+                    cells.put(corner, nearer.getDefaultState());
+                    checkLink(START, target, dir, false);
+                }
                 cells.remove(corner);
             }
             if (Math.abs(dir.dx) + Math.abs(dir.dz) == 3) {
                 int mx = dir.dx / 2, mz = dir.dz / 2;
-                for (BlockPos gap : List.of(START.add(mx, 0, mz), target.add(-mx, 0, -mz))) {
-                    for (BlockState blocker : List.of(Blocks.STONE.getDefaultState(), hedge.getDefaultState(),
-                            Blocks.VOID_AIR.getDefaultState())) {
-                        cells.put(gap, blocker);
+                BlockPos first = START.add(mx, 0, mz), second = target.add(-mx, 0, -mz);
+                for (BlockPos gap : List.of(first, second)) {
+                    for (Block blocker : List.of(hedge, other, Blocks.VOID_AIR)) {
+                        cells.put(gap, blocker.getDefaultState());
                         checkLink(START, target, dir, false);
                     }
-                    cells.put(gap, Blocks.WATER.getDefaultState());
-                    checkLink(START, target, dir, true);
+                    for (Block fill : List.of(Blocks.WATER, Blocks.STONE, Blocks.STONE_BRICK_SLAB)) {
+                        cells.put(gap, fill.getDefaultState());
+                        checkLink(START, target, dir, true);
+                    }
                     cells.remove(gap);
                 }
+                cells.put(first, Blocks.STONE.getDefaultState());
+                cells.put(second, Blocks.STONE_BRICK_SLAB.getDefaultState());
+                checkLink(START, target, dir, true);
             }
             for (int rise : new int[] {1, 2, 3}) {
                 cells.clear();
@@ -107,9 +114,10 @@ public final class HedgeSlopeTest implements BlockRenderView {
                 checkLink(START.up(), high.up(), dir, rise <= 2);
                 if (rise <= 2) {
                     if (dir == HedgeDirection.ESE) {
+                        cells.put(START.east().south(), Blocks.STONE_BRICK_SLAB.getDefaultState());
                         cells.put(START.east().up(), Blocks.STONE.getDefaultState());
-                        checkLink(START, high, dir, false);
-                        cells.remove(START.east().up());
+                        checkLink(START, high, dir, true);
+                        checkLink(START.up(), high.up(), dir, true);
                     }
                     check(survey(START).above() == dir.bit && survey(START.up()).below() == dir.bit,
                         "Missing stacked diagonal " + dir);
@@ -251,13 +259,20 @@ public final class HedgeSlopeTest implements BlockRenderView {
 
             // The midpoint straddles the origin of the six-block sheet. Check each
             // half independently, including an uphill stack across a section edge.
-            for (var dir : List.of(HedgeDirection.SE, HedgeDirection.ESE, HedgeDirection.WSW)) {
+            for (var dir : List.of(HedgeDirection.SE, HedgeDirection.ESE, HedgeDirection.WSW, HedgeDirection.ENE)) {
                 cells.clear();
-                boolean tall = dir != HedgeDirection.SE;
+                boolean tall = dir == HedgeDirection.ESE || dir == HedgeDirection.WSW;
                 int rise = dir == HedgeDirection.ESE ? 2 : 0;
                 BlockPos low = plant(hedge, START, 8, tall);
                 BlockPos high = plant(hedge, START.add(dir.dx, 0, dir.dz), 8 + rise, tall);
                 if (rise != 0) plant(hedge, START.west(), 8, true);
+                if (dir == HedgeDirection.ENE) {
+                    // A 45° run turns to a shallow diagonal beside a masonry border.
+                    plant(hedge, START.west().south(), 8, false);
+                    cells.put(START.east(), Blocks.STONE_BRICK_SLAB.getDefaultState());
+                    cells.put(START.east(2), Blocks.STONE_BRICKS.getDefaultState());
+                    check(survey(START).key() == (HedgeDirection.SW.bit | dir.bit), "Masonry broke the bend");
+                }
                 double seam = START.getY() + (tall ? 2 : .5) + rise / 16.0;
                 for (var pos : List.of(low, high)) {
                     var arm = pos.equals(low) ? dir : HedgeDirection.ALL[dir.ordinal() ^ 2];

@@ -1,4 +1,4 @@
-# ERYDON Botanikos 1.0.13
+# ERYDON Botanikos 1.0.14
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
@@ -49,7 +49,9 @@ Automatic placement responds to the blocks you build. The vine never spreads on 
 
 Place **Boxwood Hedge** (`botanikos:box_edging`) or **Yew Hedge** (`botanikos:yew_hedge`) along a path or around a bed. A single row is half a block wide and half a block high. Adjacent pieces of the same species join across block boundaries. Two perpendicular neighbours form a rounded bend, and three or four form a junction. Both species use the matching topiary's 64-pixel foliage artwork on a continuous six-by-six repeat.
 
-For a **45° diagonal**, place each matching piece one block along and one across. For a **shallower diagonal**, go two blocks along and one across. Leave both spaces between the ends clear. A closer connection takes priority, so filling in a corner makes the hedge follow the bend.
+For a **45° diagonal**, place each matching piece one block along and one across. For a **shallower diagonal**, go two blocks along and one across. A nearer hedge takes priority, so filling in a corner makes the hedge follow the bend.
+
+Both diagonals can follow the foot of an angled wall. Blocks between the ends stay in place, even where the foliage overlaps them. A solid wall can hide part of the join.
 
 Both hedges have dark green foliage. Yew has a cooler green and a softer curve along the top, with sprays of needles wrapping over the edges.
 

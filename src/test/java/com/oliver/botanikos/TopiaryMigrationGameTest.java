@@ -121,12 +121,17 @@ public final class TopiaryMigrationGameTest {
             test.assertTrue(editor != null && editor.getBlockPos().equals(owner), "Editor missed diagonal hedge");
         }
         BlockPos gap = far.west();
-        world.setBlockState(gap, Blocks.STONE.getDefaultState(), Block.NOTIFY_ALL);
-        test.assertTrue(BoxEdgingBlock.survey(world.getBlockState(low), world, low).key() == 0,
-            "A blocked diagonal stayed connected");
-        world.removeBlock(gap, false);
-        test.assertTrue(BoxEdgingBlock.survey(world.getBlockState(low), world, low).key() != 0,
-            "Clearing the gap did not reconnect the hedge");
+        var overhang = Vec3d.ofBottomCenter(far).add(-.75, 0, -.375);
+        for (Block fill : List.of(Blocks.STONE, Blocks.AIR)) {
+            world.setBlockState(gap, fill.getDefaultState(), Block.NOTIFY_ALL);
+            test.assertTrue(BoxEdgingBlock.survey(world.getBlockState(low), world, low).key() == HedgeDirection.ESE.bit
+                && BoxEdgingBlock.survey(world.getBlockState(far), world, far).key() == HedgeDirection.WNW.bit,
+                "Changing masonry broke the diagonal");
+            var picked = world.raycast(new RaycastContext(overhang.add(0, 1.5, 0), overhang.add(0, .1, 0),
+                RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, player));
+            test.assertTrue(picked.getType() == HitResult.Type.BLOCK
+                && picked.getBlockPos().equals(fill == Blocks.STONE ? gap : far), "Ray missed the nearest face");
+        }
         world.removeBlock(far, false);
         var ray = Vec3d.ofBottomCenter(low).add(.75, 0, .375);
         test.assertTrue(TopiaryRaycast.findCloser(world, ray.add(0, .9, 0), ray.add(0, .1, 0), null) == null,

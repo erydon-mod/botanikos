@@ -153,7 +153,7 @@ final class BoxEdgingBlock extends Block {
                 if (neighbour.isOf(species)) delta = crossing * 8 + neighbour.get(LAYERS) - layers;
             }
             if (Math.abs(delta) > 2) continue;
-            if (arm.closer != 0 && !clearRoute(world, cursor, x, z, 8 * y + layers, delta, arm)) continue;
+            if (arm.closer != 0 && !canJoinDiagonal(world, cursor, x, z, 8 * y + layers, delta, arm)) continue;
             mask |= arm.bit;
             rise |= (delta & 15L) << (4 * arm.ordinal());
             if (checkHeight && !neighbour.get(TALL)) shorter |= arm.bit;
@@ -163,30 +163,27 @@ final class BoxEdgingBlock extends Block {
 
     // Both ends inspect the same columns, regardless of placement order or a
     // step across a block boundary. Heights are in eighths, with 8 at y = 0.
-    private static boolean clearRoute(BlockView world, BlockPos.Mutable cursor, int x, int z,
-                                      int height, int delta, HedgeDirection arm) {
+    private static boolean canJoinDiagonal(BlockView world, BlockPos.Mutable cursor, int x, int z,
+                                           int height, int delta, HedgeDirection arm) {
         int low = height + Math.min(0, delta), high = height + Math.max(0, delta);
         // Mirror the uphill air check when looking down from a pasted, unsupported row.
         if (delta < 0 && ((low - 1) >> 3) != ((high - 1) >> 3)
             && PlantingSurface.outlineNeighbor(world, cursor.set(x, (low - 1) >> 3, z)).isAir()) return false;
         int tx = x + arm.dx, tz = z + arm.dz;
-        if (arm.length < 1) {
-            return clearColumn(world, cursor, tx, z, low, high, false)
-                && clearColumn(world, cursor, x, tz, low, high, false);
-        }
-        // Divide towards zero to get the single step along the longer axis.
-        // The two middle cells carry the span. The outer corners prevent an X
-        // across parallel rows, as in ERYDON's Georgian wall connection rule.
+        // Keep the hedge on a nearer bend instead of drawing across it.
+        // The foliage can overlap masonry, including the tips of angled walls.
+        if (!noNearerHedge(world, cursor, tx, z, low, high)
+            || !noNearerHedge(world, cursor, x, tz, low, high)) return false;
+        if (arm.length < 1) return true;
+        // A two-by-one span has two more possible hedge positions in the middle.
         int mx = arm.dx / 2, mz = arm.dz / 2;
-        return clearColumn(world, cursor, x + mx, z + mz, low, high, true)
-            && clearColumn(world, cursor, tx - mx, tz - mz, low, high, true)
-            && clearColumn(world, cursor, x + 2 * mx, z + 2 * mz, low, high, false)
-            && clearColumn(world, cursor, tx - 2 * mx, tz - 2 * mz, low, high, false);
+        return noNearerHedge(world, cursor, x + mx, z + mz, low, high)
+            && noNearerHedge(world, cursor, tx - mx, tz - mz, low, high);
     }
 
-    private static boolean clearColumn(BlockView world, BlockPos.Mutable cursor, int x, int z,
-                                       int low, int high, boolean passage) {
-        // A missing chunk is not a clear passage. Never load one while picking.
+    private static boolean noNearerHedge(BlockView world, BlockPos.Mutable cursor, int x, int z,
+                                         int low, int high) {
+        // Never load a missing chunk while picking or assume it contains no hedges.
         if (world instanceof World level) {
             world = level.getChunkManager().getWorldChunk(x >> 4, z >> 4);
             if (world == null) return false;
@@ -200,7 +197,7 @@ final class BoxEdgingBlock extends Block {
                 if (base >= low - 2 && base <= high + 2) return false;
             }
             if (row < first || row > last) continue;
-            if (cell.isOf(Blocks.VOID_AIR) || passage && !cell.isAir() && !cell.isOf(Blocks.WATER)) return false;
+            if (cell.isOf(Blocks.VOID_AIR)) return false;
             if (row == last && cell.isAir()) break; // Nothing can be planted on air.
         }
         return true;
