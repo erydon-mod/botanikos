@@ -53,6 +53,8 @@ const flowers = [
   ramp('422e2b 673c3e 89515c 9d636d b87c88 d29aa2 e4b7b8 f6d6cd fff0e5'),
   ramp('503119 735029 936939 b38a52 d2a768 e2c188 efd49f f6e3b8 fff1cb'),
 ];
+// The main plane also carries green blades and stems behind the plumes.
+const ivory = new Set(Array.from({ length: 256 }, (_, i) => flowers[0](i / 255) >>> 0));
 
 // Coordinates are pixels from the root centre, Y up. Longer blades and
 // additional stems fill larger clumps while the brush stays the same width.
@@ -248,10 +250,40 @@ function plants(size) {
     }
     s.dot(tipX, tipY, pal(0.82 + light));
   }
+  // Comb out fine, rising gaps between groups of ivory tassels. A separate
+  // seed leaves the colours, stem positions and other plants undisturbed.
+  function pampasGaps(mask, pt, length, id, plane) {
+    const r = seed(hash(0x51ac + id * 3 + plane));
+    for (const side of [-1, 1]) {
+      for (let row = r(0, 3); row < length * 0.85; row += r(3.4, 5.6) * scale ** 0.32) {
+        const t = row / length;
+        const width = side * (1 - 0.45 * t);
+        const start = width * r(1.4, 2.7);
+        const reach = width * r(6.2, 9);
+        const tip = min(0.99, t + r(0.13, 0.23) * (1 - 0.48 * t));
+        const fork = lerp(t, tip, 0.42);
+        const middle = lerp(start, reach, 0.54);
+        mask.stroke(...pt(t, start), ...pt(fork, middle), 1);
+        mask.stroke(...pt(fork, middle), ...pt(tip, reach), 1, r() < 0.55 ? 2 : 1);
+      }
+      // Leave successively shorter wisps on either side of the central tip.
+      const taper = r(0.09, 0.17) * length;
+      for (let w = 1; w <= 5; w += 0.5) {
+        const from = 1 - (taper * w * r(0.55, 1.15)) / (4 * length);
+        mask.stroke(...pt(from, side * w), ...pt(1, side * w), 1);
+      }
+    }
+    for (let row = 0; row <= 2 * length; row++) mask.dot(...pt(row / (2 * length)), 0);
+  }
+
   // The original texture retains the stem, green blades and first plane.
   // Centre two further cutouts on the same curved spine at +/- 60 degrees.
   function starHead(sheet, k, spine, id, out) {
     const { pt, vx, vy, length, light, curl, tipY } = spine;
+    if (k === 0) {
+      sheet.gaps ??= layer(0, 0);
+      pampasGaps(sheet.gaps, pt, length, id, 0);
+    }
     const cx = cos(sheet.angle),
       cz = sin(sheet.angle);
     const half = [12, 8, 18, 4][k],
@@ -303,6 +335,8 @@ function plants(size) {
         rnd = seed(hash(0x98b070 + id * 11 + side));
       const local = (t, radius = 0) => [radius * sideScale, length * t];
       plume(ink, rnd, k, length, light + rnd(-0.047, 0.045), local, 0, length);
+      const mask = k === 0 ? layer(0, 0, w, h) : null;
+      if (mask) pampasGaps(mask, local, length, id, side);
       // Keep the fringe open where three feathered profiles meet.
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
@@ -338,7 +372,8 @@ function plants(size) {
           px = new Uint32Array(width * (hi - lo));
         for (let y = lo; y < hi; y++) px.set(ink.px.subarray(y * w + left, y * w + right + 1), (y - lo) * width);
         const origin = a.map((value, axis) => value + (left - half - 0.5) * u[axis]);
-        out.push({ px, w: width, h: hi - lo, origin, u, v });
+        const gap = mask && ((x, y) => mask.px[(lo + y) * w + left + x]);
+        out.push({ px, w: width, h: hi - lo, origin, u, v, gap });
       }
     }
   }
@@ -412,11 +447,12 @@ function plants(size) {
       }
       sheets.push(s);
     }
-    return sheets.map(({ px, angle, off, wings }) => {
+    return sheets.map(({ px, angle, off, wings, gaps }) => {
       const u = [cos(angle), 0, sin(angle)];
       const start = -W / 2 - 0.5;
       const sheet = {
         px,
+        gap: gaps && ((x, y) => gaps.px[y * W + x] && ivory.has(px[y * W + x])),
         w: W,
         h: H,
         u,
@@ -450,6 +486,13 @@ function trim(face) {
     height = t - b + 1;
   const pixels = new Uint32Array(width * height);
   for (let y = b; y <= t; y++) pixels.set(px.subarray(y * w + l, y * w + r + 1), (t - y) * width);
+  // Apply the openings after measuring the uncut outline, keeping all atlas
+  // rectangles and the three intersecting planes in their original positions.
+  if (face.gap) {
+    for (let y = b; y <= t; y++)
+      for (let x = l; x <= r; x++)
+        if (face.gap(x, y)) pixels[(t - y) * width + x - l] = 0;
+  }
   return {
     tile: { w: width, h: height, px: pixels },
     start: origin.map((o, i) => (o + l * u[i] + b * v[i]) / 64 + (i === 1 ? 0 : 0.5)),

@@ -1,4 +1,4 @@
-# ERYDON Botanikos 1.0.11
+# ERYDON Botanikos 1.0.12
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
@@ -12,7 +12,7 @@ If you use Mod Menu, select **ERYDON Botanikos** and open its configuration scre
 
 | Grass | Appearance | Block ID |
 | --- | --- | --- |
-| Pampas Grass | Broad ivory plumes | `botanikos:pampas_grass` |
+| Pampas Grass | Feathery ivory plumes with tapered tips | `botanikos:pampas_grass` |
 | Dark Fountain Grass | Arching dark seed heads | `botanikos:dark_fountain_grass` |
 | Pink Miscanthus | Branching pink fans | `botanikos:pink_miscanthus` |
 | Feather Reed Grass | Narrow golden spikes | `botanikos:feather_reed_grass` |

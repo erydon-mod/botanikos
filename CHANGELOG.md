@@ -4,6 +4,12 @@
 
 - The [Axiom mowing brush](tools/axiom/README.md) can now mow a checkerboard with the grass leaning in four directions. Choose the square size and starting corner, or switch off **Four directions** for a two-direction pattern. Load the updated script in Axiom to use it with your existing Botanikos installation.
 
+# ERYDON Botanikos 1.0.12
+
+## Changed
+
+- Pampas Grass now has finer ivory plumes with tapered tips and small gaps between the strands. The plumes keep their original colours at all three sizes.
+
 # ERYDON Botanikos 1.0.11
 
 ## Added
