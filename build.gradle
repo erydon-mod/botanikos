@@ -165,7 +165,8 @@ def topiaryGeometry = modelTask('verifyTopiaryGeometry', 'TopiaryGeometryTest', 
 def wisteriaGeometry = modelTask('verifyWisteria', 'WisteriaTest', 'Check wisteria placement, joins and rendering cost.')
 def hedgeGeometry = modelTask('verifyHedgeSlopes', 'HedgeSlopeTest', 'Check hedge joins, outlines and texture alignment across slopes.')
 def grassGeometry = modelTask('verifyOrnamentalGrasses', 'OrnamentalGrassTest', 'Check grass and lavender geometry, textures and position-based variation.')
-check.dependsOn(lawnGeometry, topiaryGeometry, wisteriaGeometry, hedgeGeometry, grassGeometry)
+def ambientSounds = modelTask('verifyAmbientSounds', 'AmbientSoundsTest', 'Check AmbientSounds groups against all registered Botanikos blocks.')
+check.dependsOn(lawnGeometry, topiaryGeometry, wisteriaGeometry, hedgeGeometry, grassGeometry, ambientSounds)
 
 def foliageLighting = tasks.register('verifyFoliageLighting', JavaExec) {
     group = 'verification'

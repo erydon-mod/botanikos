@@ -4,6 +4,12 @@
 
 - The [Axiom mowing brush](tools/axiom/README.md) can now mow a checkerboard with the grass leaning in four directions. Choose the square size and starting corner, or switch off **Four directions** for a two-direction pattern. Load the updated script in Axiom to use it with your existing Botanikos installation.
 
+# ERYDON Botanikos 1.0.15
+
+## Added
+
+- AmbientSounds now counts ornamental grasses and lavender as grass, and hedges, topiary and wisteria as leaves. Both lawn blocks still count as grassy ground. Forest sounds also need nearby logs.
+
 # ERYDON Botanikos 1.0.14
 
 ## Changed

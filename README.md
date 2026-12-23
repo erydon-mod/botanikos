@@ -1,4 +1,4 @@
-# ERYDON Botanikos 1.0.14
+# ERYDON Botanikos 1.0.15
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
@@ -87,7 +87,7 @@ Existing medium and large balls move to the matching size state when their chunk
 
 **Lawn** and **Lawn Layer** use the biome’s grass colour and have short, raised blades that lean in the direction you place them at three different angles. The surface and the scattered blade layout repeat together across six by six blocks, at 64×64 pixels per block.
 
-Place adjacent rows in opposite directions to make alternating mowing strips. The block uses the same biome tint in every direction, so the visual contrast depends on the blade geometry and lighting. **Lawn Layer** starts at one eighth of a block. Place more layers on top to increase the height up to a full block while keeping the original direction. Layers can also be waterlogged. AmbientSounds can count both blocks as grass for its local ambience.
+Place adjacent rows in opposite directions to make alternating mowing strips. The block uses the same biome tint in every direction, so the visual contrast depends on the blade geometry and lighting. **Lawn Layer** starts at one eighth of a block. Place more layers on top to increase the height up to a full block while keeping the original direction. Layers can also be waterlogged.
 
 The upper lawn slopes down by one eighth over the outer five sixteenths of a block (about 22°). When two lawns differ by at least two eighths, the lower lawn slopes up to meet it. A two-layer step becomes one continuous slope. Larger drops keep a short vertical face between the two bevels.
 
@@ -96,6 +96,12 @@ The blades follow both slopes and wrap around corners. This also works where a L
 The turf, raised blades and grass rim sample the active grass block colour at their position. They follow the biome grass colormap, resource-pack overrides to the grass colour provider and the client’s biome blending setting. The soil keeps its own colour.
 
 Use the [Axiom mowing brush](tools/axiom/README.md) to mow stripes or a checkerboard into existing grass. Turn on **Checkerboard** and set **Square size** for alternating squares. Both patterns keep each layer’s height and waterlogging. You can also convert other full blocks into Lawn and exclude ERYDON-tagged blocks. The edges update automatically when you paint or change the neighbouring terrain.
+
+### AmbientSounds
+
+If you use AmbientSounds, its basic sound engine recognises all Botanikos plants automatically. Both lawn blocks count as grassy ground. Ornamental grasses and both lavender colours count as tall grass. Hedges, topiary and wisteria count as leaves.
+
+Grass and lavender can contribute to insect sounds. Forest ambience also needs nearby logs. What you hear depends on the surrounding planting, biome, time and weather. Existing gardens work without replanting.
 
 ## Install and play
 
@@ -114,6 +120,8 @@ To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./g
 The build checks wisteria connections and mesh reuse, topiary meshes and selection outlines, lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat verifyWisteria` for a breakdown of the geometry used in sample vine layouts. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
 
 Run `gradlew.bat verifyOrnamentalGrasses` to check all 72 grass layouts and 36 lavender layouts, texture coverage, selection by position and rendering with Indigo. Run `gradlew.bat verifyHedgeSlopes` to check diagonal and sloping hedge joins, texture alignment, selection and mesh reuse.
+
+Run `gradlew.bat verifyAmbientSounds` to check every registered Botanikos block against its sound group, including older topiary blocks. This check runs without AmbientSounds installed.
 
 Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server tests use a disposable Fabric GameTest world. They cover planting and resizing lavender and grasses, hedges following changes to the ground, selection over low layers, and medium and large topiary surviving conversion and reloading across a chunk boundary. The report is in `build/test-results/topiary-migration/result.xml`.
 
