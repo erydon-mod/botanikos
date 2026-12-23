@@ -8,7 +8,7 @@
 
 ## Changed
 
-- Pampas Grass now has finer ivory plumes with tapered tips and small gaps between the strands. The plumes keep their original colours at all three sizes.
+- Pampas Grass now has tapered ivory plumes with small gaps between the strands. Pale highlights pick out individual strands and give the plumes more depth at all three sizes.
 
 # ERYDON Botanikos 1.0.11
 

@@ -55,6 +55,10 @@ const flowers = [
 ];
 // The main plane also carries green blades and stems behind the plumes.
 const ivory = new Set(Array.from({ length: 256 }, (_, i) => flowers[0](i / 255) >>> 0));
+// A detail stroke either opens a gap or lifts the colour towards warm white.
+// Zero leaves the original texel untouched. All finished pixels stay binary.
+const GAP = 256;
+const silkWhite = rgb(255, 254, 249);
 
 // Coordinates are pixels from the root centre, Y up. Longer blades and
 // additional stems fill larger clumps while the brush stays the same width.
@@ -250,11 +254,13 @@ function plants(size) {
     }
     s.dot(tipX, tipY, pal(0.82 + light));
   }
-  // Comb out fine, rising gaps between groups of ivory tassels. A separate
-  // seed leaves the colours, stem positions and other plants undisturbed.
-  function pampasGaps(mask, pt, length, id, plane) {
+  // Alternate slender openings with raised ivory strands. Keep the stroke
+  // shapes and the highlight strengths on independent random sequences.
+  function pampasDetail(mask, pt, length, id, plane) {
     const r = seed(hash(0x51ac + id * 3 + plane));
+    const glint = seed(hash(0x60af + id * 3 + plane));
     for (const side of [-1, 1]) {
+      let open = glint() < 0.5;
       for (let row = r(0, 3); row < length * 0.85; row += r(3.4, 5.6) * scale ** 0.32) {
         const t = row / length;
         const width = side * (1 - 0.45 * t);
@@ -263,17 +269,30 @@ function plants(size) {
         const tip = min(0.99, t + r(0.13, 0.23) * (1 - 0.48 * t));
         const fork = lerp(t, tip, 0.42);
         const middle = lerp(start, reach, 0.54);
-        mask.stroke(...pt(t, start), ...pt(fork, middle), 1);
-        mask.stroke(...pt(fork, middle), ...pt(tip, reach), 1, r() < 0.55 ? 2 : 1);
+        const weight = r() < 0.55 ? 2 : 1;
+        const light = glint(135, 226);
+        const root = pt(t, start);
+        const bend = pt(fork, middle);
+        mask.stroke(...root, ...bend, open ? GAP : light * 0.62);
+        mask.stroke(...bend, ...pt(tip, reach), open ? GAP : light, weight);
+        open = !open;
       }
       // Leave successively shorter wisps on either side of the central tip.
       const taper = r(0.09, 0.17) * length;
       for (let w = 1; w <= 5; w += 0.5) {
         const from = 1 - (taper * w * r(0.55, 1.15)) / (4 * length);
-        mask.stroke(...pt(from, side * w), ...pt(1, side * w), 1);
+        const root = pt(from, side * w);
+        mask.stroke(...root, ...pt(1, side * w), GAP);
+        mask.stroke(...root, ...pt(lerp(from, 1, 0.14), side * w), glint(100, 190));
       }
     }
+    // Keep the spine continuous, with a few short glints along its fibres.
     for (let row = 0; row <= 2 * length; row++) mask.dot(...pt(row / (2 * length)), 0);
+    for (let row = glint(0, 5); row < length; row += glint(5, 10)) {
+      const t = row / length;
+      const reach = glint(-1.8, 1.8);
+      mask.stroke(...pt(t), ...pt(min(1, t + glint(0.05, 0.12)), reach), glint(90, 184));
+    }
   }
 
   // The original texture retains the stem, green blades and first plane.
@@ -281,8 +300,8 @@ function plants(size) {
   function starHead(sheet, k, spine, id, out) {
     const { pt, vx, vy, length, light, curl, tipY } = spine;
     if (k === 0) {
-      sheet.gaps ??= layer(0, 0);
-      pampasGaps(sheet.gaps, pt, length, id, 0);
+      sheet.detail ??= layer(0, 0);
+      pampasDetail(sheet.detail, pt, length, id, 0);
     }
     const cx = cos(sheet.angle),
       cz = sin(sheet.angle);
@@ -336,7 +355,7 @@ function plants(size) {
       const local = (t, radius = 0) => [radius * sideScale, length * t];
       plume(ink, rnd, k, length, light + rnd(-0.047, 0.045), local, 0, length);
       const mask = k === 0 ? layer(0, 0, w, h) : null;
-      if (mask) pampasGaps(mask, local, length, id, side);
+      if (mask) pampasDetail(mask, local, length, id, side);
       // Keep the fringe open where three feathered profiles meet.
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
@@ -372,8 +391,8 @@ function plants(size) {
           px = new Uint32Array(width * (hi - lo));
         for (let y = lo; y < hi; y++) px.set(ink.px.subarray(y * w + left, y * w + right + 1), (y - lo) * width);
         const origin = a.map((value, axis) => value + (left - half - 0.5) * u[axis]);
-        const gap = mask && ((x, y) => mask.px[(lo + y) * w + left + x]);
-        out.push({ px, w: width, h: hi - lo, origin, u, v, gap });
+        const detailAt = mask && ((x, y) => mask.px[(lo + y) * w + left + x]);
+        out.push({ px, w: width, h: hi - lo, origin, u, v, detailAt });
       }
     }
   }
@@ -447,12 +466,12 @@ function plants(size) {
       }
       sheets.push(s);
     }
-    return sheets.map(({ px, angle, off, wings, gaps }) => {
+    return sheets.map(({ px, angle, off, wings, detail }) => {
       const u = [cos(angle), 0, sin(angle)];
       const start = -W / 2 - 0.5;
       const sheet = {
         px,
-        gap: gaps && ((x, y) => gaps.px[y * W + x] && ivory.has(px[y * W + x])),
+        detailAt: detail && ((x, y) => (ivory.has(px[y * W + x]) ? detail.px[y * W + x] : 0)),
         w: W,
         h: H,
         u,
@@ -486,12 +505,17 @@ function trim(face) {
     height = t - b + 1;
   const pixels = new Uint32Array(width * height);
   for (let y = b; y <= t; y++) pixels.set(px.subarray(y * w + l, y * w + r + 1), (t - y) * width);
-  // Apply the openings after measuring the uncut outline, keeping all atlas
+  // Apply the detail after measuring the uncut outline, keeping all atlas
   // rectangles and the three intersecting planes in their original positions.
-  if (face.gap) {
+  if (face.detailAt) {
     for (let y = b; y <= t; y++)
-      for (let x = l; x <= r; x++)
-        if (face.gap(x, y)) pixels[(t - y) * width + x - l] = 0;
+      for (let x = l; x <= r; x++) {
+        const i = (t - y) * width + x - l;
+        if (!pixels[i]) continue;
+        const mark = face.detailAt(x, y);
+        if (mark === GAP) pixels[i] = 0;
+        else if (mark) pixels[i] = mix(pixels[i], silkWhite, mark / 255);
+      }
   }
   return {
     tile: { w: width, h: height, px: pixels },
