@@ -9,7 +9,7 @@ import java.util.List;
 
 /** The precomputed cutouts produced by tools/art/ornamental_grasses.cjs. */
 final class OrnamentalGrassMesh {
-    static final int PAGE_COUNT = 9;
+    static final int PAGE_COUNT = 11;
     static final int PAGE_SIZE = 1024;
     private static final int HEADER = 0x424f4701; // BOG, format 1
     private static final int LAYOUTS = 3 * OrnamentalGrass.VARIANTS;

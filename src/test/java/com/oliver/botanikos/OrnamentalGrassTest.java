@@ -3,13 +3,20 @@ package com.oliver.botanikos;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import net.minecraft.client.item.TooltipContext;
 import net.minecraft.client.render.block.BlockModels;
 import net.minecraft.client.render.model.json.ModelVariantMap;
+import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
+import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.Identifier;
 
 public final class OrnamentalGrassTest {
     public static void main(String[] args) throws Exception {
+        check(OrnamentalGrass.WHITE_LAVENDER.path().equals("lavender_white"), "White Lavender ID");
+        check(OrnamentalGrass.LILAC_LAVENDER.path().equals("lavender_lilac"), "Lilac Lavender ID");
         for (OrnamentalGrass grass : OrnamentalGrass.values()) {
             checkDimensions(grass);
             checkVariation(grass);
@@ -19,10 +26,15 @@ public final class OrnamentalGrassTest {
     }
 
     private static void checkDimensions(OrnamentalGrass grass) {
+        boolean lavender = grass == OrnamentalGrass.WHITE_LAVENDER || grass == OrnamentalGrass.LILAC_LAVENDER;
+        check(grass.isLavender() == lavender, "Wrong plant family for " + grass);
+        if (lavender) check(grass.width(2) == 2f, "Expected two-block spread for medium " + grass);
         for (int size = 1; size <= 3; size++) {
-            check(grass.height(size) * 64 == 32 + size * 64, "Wrong 64x height for " + grass);
+            int pixels = 32 + size * (lavender ? 32 : 64);
+            check(grass.height(size) * 64 == pixels, "Wrong 64x height for " + grass);
             float ratio = grass.width(size) / grass.height(size);
-            check(ratio > 0 && Math.abs(ratio - grass.width(2) / 2.5f) < 1e-6, "Width changed proportion for " + grass);
+            check(ratio > 0 && Math.abs(ratio - grass.width(2) / grass.height(2)) < 1e-6,
+                "Width changed proportion for " + grass);
         }
     }
 
@@ -47,6 +59,11 @@ public final class OrnamentalGrassTest {
         Identifier id = new Identifier("botanikos", grass.path());
         check(Registries.BLOCK.get(id) == block && Registries.ITEM.get(id) == block.asItem(), "Missing " + id);
         check(block.getDefaultState().get(OrnamentalGrassBlock.SIZE) == 2, "Expected a medium " + id);
+        var tooltip = new ArrayList<Text>();
+        block.appendTooltip(new ItemStack(block), null, tooltip, TooltipContext.BASIC);
+        String resizeKey = grass.isLavender() ? "tooltip.botanikos.lavender.resize" : "tooltip.botanikos.grass.resize";
+        check(tooltip.stream().anyMatch(line -> line.getContent() instanceof TranslatableTextContent text
+            && resizeKey.equals(text.getKey())), "Wrong resize hint for " + id);
         var context = new ModelVariantMap.DeserializationContext();
         context.setStateFactory(block.getStateManager());
         String path = "/assets/botanikos/blockstates/" + grass.path() + ".json";

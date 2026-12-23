@@ -486,8 +486,8 @@ function plants(size) {
 
 // Only pay for occupied texels and their bounding rectangle. Preserve the
 // original plane (including its slope) when dropping the transparent border.
-function trim(face) {
-  const { w, h, px, u, v, origin } = face;
+function cutout(face) {
+  const { w, h, px } = face;
   let l = w,
     r = -1,
     b = h,
@@ -517,11 +517,19 @@ function trim(face) {
         else if (mark) pixels[i] = mix(pixels[i], silkWhite, mark / 255);
       }
   }
+  return { tile: { w: width, h: height, px: pixels }, x: l, y: b };
+}
+
+function trim(face) {
+  const crop = cutout(face);
+  if (!crop) return null;
+  const { u, v, origin } = face;
+  const { tile, x: l, y: b } = crop;
   return {
-    tile: { w: width, h: height, px: pixels },
+    tile,
     start: origin.map((o, i) => (o + l * u[i] + b * v[i]) / 64 + (i === 1 ? 0 : 0.5)),
-    right: u.map((x) => (x * width) / 64),
-    up: v.map((y) => (y * height) / 64),
+    right: u.map((x) => (x * tile.w) / 64),
+    up: v.map((y) => (y * tile.h) / 64),
   };
 }
 
@@ -555,7 +563,7 @@ function grow(k, size) {
 
 // Pack the cutouts tallest first into shelves. Leave a pixel of clear space
 // around each one for nearest sampling at the sprite edges.
-function pack(tiles) {
+function pack(tiles, firstPage = 0) {
   const shelves = [],
     pages = [];
   for (const tile of tiles.sort((a, b) => b.h - a.h || b.w - a.w)) {
@@ -569,7 +577,7 @@ function pack(tiles) {
       shelves.unshift(row);
       pages[page].used += h;
     }
-    Object.assign(tile, { page: row.page, x: row.x + 1, y: row.y + 1 });
+    Object.assign(tile, { page: firstPage + row.page, x: row.x + 1, y: row.y + 1 });
     for (let i = 0; i < tile.h; i++) {
       pages[row.page].px.set(tile.px.subarray(i * tile.w, (i + 1) * tile.w), (tile.y + i) * PAGE + tile.x);
     }
@@ -625,16 +633,16 @@ function writeGeometry(file, models) {
 
 // Orthographic inventory view, projected directly from the medium clump.
 // Supersample so that a fine stalk can still occupy part of an icon pixel.
-function icon(faces) {
+function icon(faces, height = 2.5, span = 3) {
   const dim = 64,
     samples = 4,
     n = dim * samples,
-    scale = n / 3;
+    scale = n / span;
   const pixels = new Uint32Array(n * n),
     depth = new Float64Array(n * n).fill(-Infinity);
   const project = ([x, y, z]) => [(x * 0.8 + z * 0.6) * scale, -y * scale, z * 0.8 - x * 0.6];
   for (const { tile, start, right, up } of faces) {
-    const [x, y, z] = project([start[0] - 0.5, start[1] - 1.25, start[2] - 0.5]);
+    const [x, y, z] = project([start[0] - 0.5, start[1] - height / 2, start[2] - 0.5]);
     const [a, b, c] = project(right),
       [d, e, f] = project(up),
       det = a * e - b * d;
@@ -677,17 +685,27 @@ function icon(faces) {
   return result;
 }
 
-function main() {
-  const species = SPECIES.map((_, k) => [1, 2, 3].flatMap((size) => grow(k, size)));
+function savePlants(names, species, firstPage, makeIcon) {
   const tiles = [...new Set(species.flat(2).map((face) => face.tile))];
-  const pages = pack(tiles);
+  const pages = pack(tiles, firstPage);
+  for (const [i, page] of pages.entries())
+    png(path.join(TEXTURES, 'sheet_' + (firstPage + i) + '.png'), PAGE, PAGE, page.px);
+  for (const [k, models] of species.entries()) {
+    writeGeometry(path.join(GRASS, names[k] + '.bin'), models);
+    png(path.join(TEXTURES, names[k] + '.png'), 64, 64, makeIcon(models));
+  }
+  return firstPage + pages.length;
+}
+
+function main() {
   fs.mkdirSync(TEXTURES, { recursive: true });
   fs.mkdirSync(GRASS, { recursive: true });
-  for (const [i, page] of pages.entries()) png(path.join(TEXTURES, 'sheet_' + i + '.png'), PAGE, PAGE, page.px);
-  for (const [k, models] of species.entries()) {
-    writeGeometry(path.join(GRASS, SPECIES[k] + '.bin'), models);
-    png(path.join(TEXTURES, SPECIES[k] + '.png'), 64, 64, icon(models[11]));
-  }
-  console.log('Generated ' + pages.length + ' pages. Keep OrnamentalGrassMesh.PAGE_COUNT in sync.');
+  const grasses = SPECIES.map((_, k) => [1, 2, 3].flatMap((size) => grow(k, size)));
+  const firstPage = savePlants(SPECIES, grasses, 0, models => icon(models[11]));
+  // Keep the established grass page numbers and crops stable.
+  const lavender = require('./lavender.cjs')({ seed, ramp, mix, shade, cutout });
+  const count = savePlants(['lavender_white', 'lavender_lilac'], lavender, firstPage,
+    models => icon(models[6], 1.5, 2.12));
+  console.log('Generated ' + count + ' pages. Keep OrnamentalGrassMesh.PAGE_COUNT in sync.');
 }
 main();

@@ -6,6 +6,10 @@
 
 # ERYDON Botanikos 1.0.12
 
+## Added
+
+- Plant White Lavender or Lilac Lavender at 1½ blocks tall. Right-click with the same colour to cycle through 2, 1 and 1½ blocks. Each size has six shapes chosen by planting position.
+
 ## Changed
 
 - Pampas Grass now has tapered ivory plumes with small gaps between the strands. Pale highlights pick out individual strands and give the plumes more depth at all three sizes.

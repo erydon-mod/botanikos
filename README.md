@@ -2,9 +2,19 @@
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
-Botanikos adds ornamental grasses, climbing wisteria, boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look for the animated **B** on the **ERYDON Botanikos** Creative tab. All sixteen items are also in **Natural Blocks**.
+Botanikos adds lavender, ornamental grasses, climbing wisteria, boxwood and yew hedges, clipped topiary and directional lawns to Fabric on Minecraft 1.20.1. Look for the animated **B** on the **ERYDON Botanikos** Creative tab. All eighteen items are also in **Natural Blocks**.
 
 If you use Mod Menu, select **ERYDON Botanikos** and open its configuration screen. The Botanikos plaque appears above links to this guide and the issue tracker. Earlier builds use **Botanikos** in both Mod Menu and Creative.
+
+### Lavender
+
+![White and Lilac Lavender at 1, 1½ and 2 blocks, rendered from the mod's models](docs/lavender.png)
+
+Plant **White Lavender** (`botanikos:lavender_white`) or **Lilac Lavender** (`botanikos:lavender_lilac`). Both start at **1½ blocks** tall. Right-click with the same colour to cycle through **2**, **1** and **1½** blocks.
+
+Each size has six shapes chosen by planting position. Larger plants spread wider and have more silver-green leaves and flower spikes, all at 64 pixels per block. The three intersecting planes along each spike keep the flowers visible from the side.
+
+Like the ornamental grasses, lavender sits on layered ground and lets you walk through it. Only the root takes up a block.
 
 ### Ornamental grasses
 
@@ -85,9 +95,9 @@ Use the [Axiom mowing brush](tools/axiom/README.md) to mow stripes or a checkerb
 
 Use Minecraft 1.20.1 with Java 17 or later, Fabric Loader 0.16.10 or later and Fabric API 0.92.11+1.20.1 or later for this Minecraft version. Put the Botanikos JAR in the profile’s `mods` folder. For multiplayer, install Botanikos on the server and each client.
 
-Clients running Sodium 0.5.x also need Indium for the ornamental grass variations, lawn slopes, directional fronds, hedge joins and connected wisteria. Axiom, Iris and Mod Menu are optional.
+Clients running Sodium 0.5.x also need Indium for lavender and ornamental grass variations, lawn slopes, directional fronds, hedge joins and connected wisteria. Axiom, Iris and Mod Menu are optional.
 
-With Iris and a compatible Complementary shader, ornamental grasses, wisteria leaves and flowers, hedge leaves, topiary crowns and raised lawn blades use the shader's leaf lighting. Light can soften the edges while the cutout textures keep their original coverage.
+With Iris and a compatible Complementary shader, lavender, ornamental grasses, wisteria leaves and flowers, hedge leaves, topiary crowns and raised lawn blades use the shader's leaf lighting. Light can soften the edges while the cutout textures keep their original coverage.
 
 See the [release notes](CHANGELOG.md). To [report a problem](https://github.com/erydon-mod/botanikos/issues), include your Minecraft, Fabric and Botanikos versions and the steps to reproduce it. For a rendering issue, include your renderer, shaders and a screenshot if possible.
 
@@ -97,9 +107,9 @@ To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./g
 
 The build checks wisteria connections and mesh reuse, topiary meshes and selection outlines, lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat verifyWisteria` for a breakdown of the geometry used in sample vine layouts. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
 
-Run `gradlew.bat verifyOrnamentalGrasses` to check all 72 grass layouts, texture coverage, selection by position and rendering with Indigo. Run `gradlew.bat verifyHedgeSlopes` to check sloping hedge joins, texture alignment, selection and mesh reuse.
+Run `gradlew.bat verifyOrnamentalGrasses` to check all 72 grass layouts and 36 lavender layouts, texture coverage, selection by position and rendering with Indigo. Run `gradlew.bat verifyHedgeSlopes` to check sloping hedge joins, texture alignment, selection and mesh reuse.
 
-Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server tests use a disposable Fabric GameTest world. They cover grass planting and resizing, hedges following changes to the ground, selection over low layers, and medium and large topiary surviving conversion and reloading across a chunk boundary. The report is in `build/test-results/topiary-migration/result.xml`.
+Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server tests use a disposable Fabric GameTest world. They cover planting and resizing lavender and grasses, hedges following changes to the ground, selection over low layers, and medium and large topiary surviving conversion and reloading across a chunk boundary. The report is in `build/test-results/topiary-migration/result.xml`.
 
 If a sync service locks the build folder, set `-PbotanikosBuildDir=<local output directory>` to keep generated files outside the synced repository.
 

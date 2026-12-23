@@ -1,11 +1,13 @@
 package com.oliver.botanikos;
 
-/** Shared dimensions and position-based appearance for each ornamental grass. */
+/** Shared dimensions and position-based appearance for ornamental grasses and lavender. */
 public enum OrnamentalGrass {
     PAMPAS("pampas_grass", 2.40f),
     FOUNTAIN("dark_fountain_grass", 2.88f),
     MISCANTHUS("pink_miscanthus", 2.75f),
-    REED("feather_reed_grass", 1.50f);
+    REED("feather_reed_grass", 1.50f),
+    WHITE_LAVENDER("lavender_white", 2.00f),
+    LILAC_LAVENDER("lavender_lilac", 2.00f);
 
     public static final int VARIANTS = 6;
     private static final int POOL_SIZE = VARIANTS / 2;
@@ -21,8 +23,12 @@ public enum OrnamentalGrass {
         return path;
     }
 
+    public boolean isLavender() {
+        return this == WHITE_LAVENDER || this == LILAC_LAVENDER;
+    }
+
     public float height(int size) {
-        return size + 0.5f;
+        return isLavender() ? (size + 1) * 0.5f : size + 0.5f;
     }
 
     public float width(int size) {
@@ -30,7 +36,7 @@ public enum OrnamentalGrass {
     }
 
     /**
-     * Synapheia's staggered_random rule with two pools of three grass models.
+     * Synapheia's staggered_random rule with two pools of three plant models.
      * Adjacent anchors always draw from opposite pools, even across chunk borders.
      */
     public int variant(int x, int y, int z) {

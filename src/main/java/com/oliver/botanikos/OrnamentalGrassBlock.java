@@ -90,7 +90,8 @@ public final class OrnamentalGrassBlock extends Block {
 
     @Override
     public void appendTooltip(ItemStack stack, BlockView world, List<Text> tooltip, TooltipContext context) {
-        tooltip.add(Text.translatable("tooltip.botanikos.grass.resize").formatted(Formatting.GRAY));
+        String key = grass.isLavender() ? "tooltip.botanikos.lavender.resize" : "tooltip.botanikos.grass.resize";
+        tooltip.add(Text.translatable(key).formatted(Formatting.GRAY));
     }
 
     @Override
@@ -107,7 +108,7 @@ public final class OrnamentalGrassBlock extends Block {
         // Keep the wispy outer ends clear for builders targeting the planting bed next door.
         double radius = Math.min(1.375, grass.width(size) * .38);
         double h = grass.height(size);
-        double plume = radius * (grass == OrnamentalGrass.REED ? .84 : .68);
+        double plume = radius * (grass == OrnamentalGrass.REED || grass.isLavender() ? .84 : .68);
         return VoxelShapes.union(
             tier(0, .13 * h, radius * .55),
             tier(.13 * h, .45 * h, radius),

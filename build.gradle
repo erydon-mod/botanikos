@@ -164,7 +164,7 @@ def lawnGeometry = modelTask('verifyLawnGeometry', 'LawnGeometryTest', 'Check la
 def topiaryGeometry = modelTask('verifyTopiaryGeometry', 'TopiaryGeometryTest', 'Check planted topiary meshes and outlines.')
 def wisteriaGeometry = modelTask('verifyWisteria', 'WisteriaTest', 'Check wisteria placement, joins and rendering cost.')
 def hedgeGeometry = modelTask('verifyHedgeSlopes', 'HedgeSlopeTest', 'Check hedge joins, outlines and texture alignment across slopes.')
-def grassGeometry = modelTask('verifyOrnamentalGrasses', 'OrnamentalGrassTest', 'Check grass geometry, textures and position-based variation.')
+def grassGeometry = modelTask('verifyOrnamentalGrasses', 'OrnamentalGrassTest', 'Check grass and lavender geometry, textures and position-based variation.')
 check.dependsOn(lawnGeometry, topiaryGeometry, wisteriaGeometry, hedgeGeometry, grassGeometry)
 
 def foliageLighting = tasks.register('verifyFoliageLighting', JavaExec) {
@@ -189,7 +189,7 @@ def cleanTestWorld = tasks.register('cleanTopiaryTestWorld') {
 tasks.register('verifyTopiaryMigration', JavaExec) {
     group = 'verification'
     finalizedBy cleanTestWorld
-    description = 'Test ornamental grasses, hedge slopes, wisteria selection and topiary migration on an isolated Fabric GameTest server.'
+    description = 'Test ornamental grasses, lavender, hedge slopes, wisteria selection and topiary migration on an isolated Fabric GameTest server.'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
     classpath = sourceSets.test.runtimeClasspath + files('src/gametest/resources')
     mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotServer'

@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "layers=1,size=1": { "model": "botanikos:block/lavender_white", "weight": 1 },
+    "layers=2,size=1": { "model": "botanikos:block/lavender_white", "weight": 2 },
+    "layers=3,size=1": { "model": "botanikos:block/lavender_white", "weight": 3 },
+    "layers=4,size=1": { "model": "botanikos:block/lavender_white", "weight": 4 },
+    "layers=5,size=1": { "model": "botanikos:block/lavender_white", "weight": 5 },
+    "layers=6,size=1": { "model": "botanikos:block/lavender_white", "weight": 6 },
+    "layers=7,size=1": { "model": "botanikos:block/lavender_white", "weight": 7 },
+    "layers=8,size=1": { "model": "botanikos:block/lavender_white", "weight": 8 },
+    "layers=1,size=2": { "model": "botanikos:block/lavender_white", "weight": 9 },
+    "layers=2,size=2": { "model": "botanikos:block/lavender_white", "weight": 10 },
+    "layers=3,size=2": { "model": "botanikos:block/lavender_white", "weight": 11 },
+    "layers=4,size=2": { "model": "botanikos:block/lavender_white", "weight": 12 },
+    "layers=5,size=2": { "model": "botanikos:block/lavender_white", "weight": 13 },
+    "layers=6,size=2": { "model": "botanikos:block/lavender_white", "weight": 14 },
+    "layers=7,size=2": { "model": "botanikos:block/lavender_white", "weight": 15 },
+    "layers=8,size=2": { "model": "botanikos:block/lavender_white", "weight": 16 },
+    "layers=1,size=3": { "model": "botanikos:block/lavender_white", "weight": 17 },
+    "layers=2,size=3": { "model": "botanikos:block/lavender_white", "weight": 18 },
+    "layers=3,size=3": { "model": "botanikos:block/lavender_white", "weight": 19 },
+    "layers=4,size=3": { "model": "botanikos:block/lavender_white", "weight": 20 },
+    "layers=5,size=3": { "model": "botanikos:block/lavender_white", "weight": 21 },
+    "layers=6,size=3": { "model": "botanikos:block/lavender_white", "weight": 22 },
+    "layers=7,size=3": { "model": "botanikos:block/lavender_white", "weight": 23 },
+    "layers=8,size=3": { "model": "botanikos:block/lavender_white", "weight": 24 }
+  }
+}

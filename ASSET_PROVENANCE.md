@@ -26,11 +26,13 @@ The seven files below live in `assets/botanikos/textures/block`. The first lawn 
 
 [The wisteria artwork script](tools/art/wisteria_textures.py) draws the original bark and canopy tiles, four leaf sprays and four hanging flower clusters in both lilac and ivory using seeded Python and Pillow routines. The spray sheet and both flower sheets use two-by-two grids of 64-pixel cutouts.
 
-## Ornamental grasses
+## Ornamental grasses and lavender
 
 [The grass generator](tools/art/ornamental_grasses.cjs) draws the original blades, stems and three intersecting plume planes at 64 pixels per block. It also projects the inventory icons. The reference photographs guided the colours and growth habits. Conquest reeds were a reference for arranging transparent foliage. All pixels and geometry come from the seeded drawing routines.
 
-Run `node tools/art/ornamental_grasses.cjs` with Node.js 22.15 or newer to rebuild the cutout pages and icons in `assets/botanikos/textures/block/ornamental_grass` and the corresponding geometry in `assets/botanikos/grass`. Keep those resources together. Each geometry file stores three sizes with six layouts each, in order from small to large. Each layout has a face count followed by the page, texture rectangle, origin and two edge vectors for every cutout.
+[The lavender generator](tools/art/lavender.cjs) draws the original grey-green sprigs, stems and three-plane flower spikes for White Lavender and Lilac Lavender. The shape and colours take inspiration from [‘Edelweiss’](https://www.rhs.org.uk/plants/218197/lavandula-%C3%97-intermedia-edelweiss/details) and [‘Provence’](https://plants.ces.ncsu.edu/plants/lavandula-x-intermedia-provence/common-name/lavender-provence/). The generator creates every pixel from seeded drawing routines. The six layouts share cutouts of matching lengths and place them at different angles and positions.
+
+Run `node tools/art/ornamental_grasses.cjs` with Node.js 22.15 or newer to rebuild both families' cutout pages and icons in `assets/botanikos/textures/block/ornamental_grass` and the corresponding geometry in `assets/botanikos/grass`. Keep those resources together. Each geometry file stores three sizes with six layouts each, in order from small to large. Each layout has a face count followed by the page, texture rectangle, origin and two edge vectors for every cutout.
 
 ## Botanikos emblem and name plaque
 

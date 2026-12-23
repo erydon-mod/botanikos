@@ -17,6 +17,10 @@ final class OrnamentalGrassMeshTest {
             }
         }
         for (var grass : OrnamentalGrass.values()) {
+            try (var stream = resource("textures/block/ornamental_grass/" + grass.path() + ".png")) {
+                var icon = ImageIO.read(stream);
+                check(icon != null && icon.getWidth() == 64 && icon.getHeight() == 64, "Wrong inventory icon for " + grass);
+            }
             try (var stream = resource("grass/" + grass.path() + ".bin")) {
                 var data = OrnamentalGrassMesh.read(stream);
                 int previousCoverage = 0;
@@ -36,10 +40,10 @@ final class OrnamentalGrassMeshTest {
                             }
                             coverage += occupied(pages[face.page()], face);
                         }
-                        check(low == 0 && Math.abs(high - grass.height(size)) < 1e-5, "Grass height mismatch " + grass);
-                        check(Math.abs(2 * radius - grass.width(size)) < .22, "Grass width mismatch " + grass);
+                        check(low == 0 && Math.abs(high - grass.height(size)) < 1e-5, "Height mismatch for " + grass);
+                        check(Math.abs(2 * radius - grass.width(size)) < .22, "Width mismatch for " + grass);
                     }
-                    check(coverage > previousCoverage, "Larger grasses should have more foliage");
+                    check(coverage > previousCoverage, "Larger plants should have more foliage for " + grass);
                     previousCoverage = coverage;
                 }
                 GrassRenderingTest.verify(data, grass);
