@@ -1,25 +1,27 @@
 package com.oliver.botanikos;
 
+import com.google.common.cache.CacheBuilder;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.concurrent.ConcurrentHashMap;
 
 import static com.oliver.botanikos.BoxEdgingFootprint.*;
 
-/** Cell-local foliage profiles and the exposed faces at a sharp height change. */
+/** Foliage profiles and the exposed faces at a sharp height change. */
 final class BoxEdgingMesh {
     static final int NO_CONTACT = -1;
     static final int REPEAT = 6;
-    static final int PROJECTIONS = 27;
+    static final int PROJECTIONS = HedgeUv.BASE_PROJECTIONS * 9;
     private static final int CURVE_STEPS = 14;
     private static final float EPSILON = 0.000001f;
     private static final int SHOOT_DENSITY = 4;
     private static final float LINK_OVERHANG = 0.085f;
-    private static final Map<GeometryKey, Geometry> GEOMETRIES = new ConcurrentHashMap<>();
+    private static final Map<GeometryKey, Geometry> GEOMETRIES = CacheBuilder.newBuilder()
+        .maximumSize(384).<GeometryKey, Geometry>build().asMap();
 
     // Hedge-only colours keep the shared topiary leaves and sprigs unchanged.
     enum Foliage {
@@ -69,7 +71,7 @@ final class BoxEdgingMesh {
     }
 
     static int profileKey(int mask, boolean xAxis) {
-        return mask & 15;
+        return mask;
     }
 
     static List<Face> build(int mask, boolean xAxis, boolean tall, int shorterNeighbors,
@@ -104,7 +106,7 @@ final class BoxEdgingMesh {
 
     static List<Face> build(int mask, boolean xAxis, boolean tall, int shorterNeighbors,
                             int aboveProfile, int belowProfile, int belowShorterNeighbors, int layers,
-                            int worldX, int worldY, int worldZ, TopiaryMesh.Species species, int slope) {
+                            int worldX, int worldY, int worldZ, TopiaryMesh.Species species, long slope) {
         int key = profileKey(mask, xAxis);
         int visible = tall ? stepProfile(key, belowProfile, belowShorterNeighbors) : key;
         int upper = tall && aboveProfile != NO_CONTACT ? stepProfile(aboveProfile, key, shorterNeighbors) : NO_CONTACT;
@@ -121,7 +123,7 @@ final class BoxEdgingMesh {
         if (lower != NO_CONTACT) {
             faces.addAll(geometry.lowerWalls);
         }
-        int borrowed = visible & ~key & 15;
+        int borrowed = visible & ~key;
         for (int side = 0; side < geometry.ports.size(); side++) {
             int bit = 1 << side;
             Port port = geometry.ports.get(side);
@@ -144,7 +146,7 @@ final class BoxEdgingMesh {
             phaseIndex(worldX, worldY, worldZ), species);
         faces.addAll(accents.walls);
         faces.addAll(accents.roof);
-        return seat(faces, layers, HedgeSlope.of(key, slope, lower, lower < 0 ? 0 : slope, false));
+        return HedgeUv.split(seat(faces, layers, HedgeSlope.of(key, slope, lower, lower < 0 ? 0 : slope, false)));
     }
 
     static int phaseIndex(int x, int y, int z) {
@@ -167,7 +169,7 @@ final class BoxEdgingMesh {
             case 1 -> -v - 1;
             case 2 -> v;
             default -> u;
-        }, REPEAT);
+        } + HedgeUv.shiftU(projection), REPEAT);
     }
 
     static int tileV(int projection, int x, int y, int z) {
@@ -178,11 +180,11 @@ final class BoxEdgingMesh {
             case 1 -> u;
             case 2 -> -u - 1;
             default -> v;
-        }, REPEAT);
+        } + HedgeUv.shiftV(projection), REPEAT);
     }
 
     static Geometry geometry(int key, boolean tall, int roundedBase, int roundedTop, Foliage foliage) {
-        GeometryKey shape = new GeometryKey(key, tall, roundedBase & key & 15, roundedTop & key & 15, foliage);
+        GeometryKey shape = new GeometryKey(key, tall, roundedBase & key, roundedTop & key, foliage);
         return GEOMETRIES.computeIfAbsent(shape, BoxEdgingMesh::createGeometry);
     }
 
@@ -221,15 +223,16 @@ final class BoxEdgingMesh {
         List<Face> bottom = new ArrayList<>();
         List<Face> upperWalls = new ArrayList<>();
         List<Face> lowerWalls = new ArrayList<>();
-        List<Port> ports = new ArrayList<>(4);
-        for (int side = 0; side < 4; side++) {
+        int portCount = Math.max(4, Integer.SIZE - Integer.numberOfLeadingZeros(key));
+        List<Port> ports = new ArrayList<>(portCount);
+        for (int side = 0; side < portCount; side++) {
             ports.add(new Port(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>()));
         }
         for (Layer layer : Layer.values()) {
             List<List<Point>> base = footprint(lower, layer);
             List<List<Point>> crown = changed ? footprint(upper, layer) : base;
-            List<Edge> baseEdges = outline(base, lower.rounded != 0);
-            List<Edge> crownEdges = changed ? outline(crown, upper.rounded != 0) : baseEdges;
+            List<Edge> baseEdges = outline(base, key <= 15 && lower.rounded != 0);
+            List<Edge> crownEdges = changed ? outline(crown, key <= 15 && upper.rounded != 0) : baseEdges;
             float wallTop = height - (layer == Layer.OUTER ? shape.foliage.radius : layer.inset);
             if (layer == Layer.OUTER) {
                 roundedRoof(roof, crown, crownEdges, upper, height, shape.foliage);
@@ -248,7 +251,7 @@ final class BoxEdgingMesh {
             }
             if (tall) {
                 for (Edge edge : crownEdges) {
-                    int port = edge.port() & key;
+                    int port = edge.port(key);
                     if (port != 0) {
                         emitWall(ports.get(Integer.numberOfTrailingZeros(port)).raised, edge, step, wallTop, layer);
                     }
@@ -266,7 +269,7 @@ final class BoxEdgingMesh {
     private static void addBand(List<Face> body, List<Port> ports, List<Edge> edges, int key,
                                 float bottom, float top, Layer layer) {
         for (Edge edge : edges) {
-            int port = edge.port() & key;
+            int port = edge.port(key);
             if (port == 0) {
                 emitWall(body, edge, bottom, top, layer);
             } else {
@@ -278,7 +281,7 @@ final class BoxEdgingMesh {
     private static void extendWalls(List<Face> walls, List<Port> ports, List<Edge> edges, int key,
                                     float bottom, float top, boolean upper, Layer layer) {
         for (Edge edge : edges) {
-            int side = edge.port() & key;
+            int side = edge.port(key);
             if (side == 0) {
                 emitWall(walls, edge, bottom, top, layer);
             } else {
@@ -308,6 +311,7 @@ final class BoxEdgingMesh {
     }
 
     private static int wallPage(int projection) {
+        projection %= HedgeUv.BASE_PROJECTIONS;
         return projection < 9 ? 0 : projection < 18 ? -1 : 1;
     }
 
@@ -379,9 +383,9 @@ final class BoxEdgingMesh {
         }
     }
 
-    private static List<List<Point>> footprint(int key, Layer layer) {
-        int mask = key & 15;
+    private static List<List<Point>> footprint(int mask, Layer layer) {
         float width = HALF_WIDTH - layer.inset;
+        if (mask > 15) return HedgeDiagonal.patches(mask, 0, width);
         float low = 0.5f - width;
         float high = 0.5f + width;
         int count = Integer.bitCount(mask);
@@ -424,6 +428,7 @@ final class BoxEdgingMesh {
     }
 
     private static List<List<Point>> footprint(Profile profile, Layer layer) {
+        if (profile.key > 15) return HedgeDiagonal.patches(profile.key, profile.rounded, HALF_WIDTH - layer.inset);
         List<List<Point>> patches = footprint(profile.key, layer);
         float radius = HALF_WIDTH - layer.inset;
         for (int side = 0; side < 4; side++) {
@@ -637,11 +642,11 @@ final class BoxEdgingMesh {
         List<Face> walls = new ArrayList<>();
         long seed = 0xB02683F1L + key * 31L + Math.round(height * 2) + phase * 0x9E3779B9L;
         Random wallsRandom = new Random(seed);
-        int highLinks = links & ~upper.rounded;
+        int highLinks = key > 15 ? key : links & ~upper.rounded;
         List<Edge> edges = exposedEdges(outer, upper, highLinks);
         if (!lower.equals(upper)) {
             List<List<Point>> base = footprint(lower, Layer.OUTER);
-            int lowLinks = links & ~lower.rounded;
+            int lowLinks = key > 15 ? key : links & ~lower.rounded;
             addEdgeAccents(walls, exposedEdges(base, lower, lowLinks), lower, 0, 0.5f, lowLinks, wallsRandom, species, 0, false);
         }
         addEdgeAccents(walls, edges, upper, lower.equals(upper) ? 0 : 0.5f, height, highLinks, wallsRandom,
@@ -653,8 +658,17 @@ final class BoxEdgingMesh {
         List<List<Point>> blocker = covering == null ? List.of() : footprint(covering, Layer.OUTER);
         Random random = new Random(seed ^ 0x41A03D79);
         float roofArea = 0;
+        float minX = 0, minZ = 0, maxX = 1, maxZ = 1;
         for (List<Point> patch : outer) {
             roofArea += area(patch);
+            if (key > 15) {
+                for (Point p : patch) {
+                    minX = Math.min(minX, p.x);
+                    minZ = Math.min(minZ, p.z);
+                    maxX = Math.max(maxX, p.x);
+                    maxZ = Math.max(maxZ, p.z);
+                }
+            }
         }
         int roofShoots = SHOOT_DENSITY * Math.round(roofArea * 21.0f);
         // Keep the same number of shoots. Train some around the rim and keep
@@ -664,7 +678,7 @@ final class BoxEdgingMesh {
         for (int i = 0; i < roofShoots - rimShoots; i++) {
             Point point;
             do {
-                point = new Point(random.nextFloat(), random.nextFloat());
+                point = new Point(minX + (maxX - minX) * random.nextFloat(), minZ + (maxZ - minZ) * random.nextFloat());
             } while (!containsPoint(outer, point));
             long shootSeed = random.nextLong();
             if (!containsPoint(blocker, point)) {
@@ -680,7 +694,8 @@ final class BoxEdgingMesh {
     }
 
     private static List<Edge> exposedEdges(List<List<Point>> profile, Profile shape, int links) {
-        return outline(profile, shape.rounded != 0).stream().filter(edge -> (links & edge.port()) == 0).toList();
+        return outline(profile, shape.key <= 15 && shape.rounded != 0).stream()
+            .filter(edge -> (links & edge.port(shape.key)) == 0).toList();
     }
 
     private static void addEdgeAccents(List<Face> body, List<Edge> walls, Profile shape, float bottom, float top,
@@ -781,23 +796,25 @@ final class BoxEdgingMesh {
             new TopiaryMesh.Vertex(tip.plus(spread), highU, lowV, tone),
             new TopiaryMesh.Vertex(tip.minus(spread), lowU, lowV, tone)
         );
-        card = clipCard(clipCard(card, 0, (links & WEST) != 0 ? -LINK_OVERHANG : 0, true),
-            0, (links & EAST) != 0 ? 1 + LINK_OVERHANG : 1, false);
-        card = clipCard(clipCard(card, 2, (links & NORTH) != 0 ? -LINK_OVERHANG : 0, true),
-            2, (links & SOUTH) != 0 ? 1 + LINK_OVERHANG : 1, false);
+        if (links <= 15) {
+            card = clipCard(clipCard(card, 0, (links & WEST) != 0 ? -LINK_OVERHANG : 0, true),
+                0, (links & EAST) != 0 ? 1 + LINK_OVERHANG : 1, false);
+            card = clipCard(clipCard(card, 2, (links & NORTH) != 0 ? -LINK_OVERHANG : 0, true),
+                2, (links & SOUTH) != 0 ? 1 + LINK_OVERHANG : 1, false);
+        }
         emitPolygon(faces, clipCard(card, 1, 0, true), true, true, -1);
     }
 
-    private static List<TopiaryMesh.Vertex> clipCard(List<TopiaryMesh.Vertex> input, int axis, float plane,
+    static List<TopiaryMesh.Vertex> clipCard(List<TopiaryMesh.Vertex> input, int axis, float plane,
                                                      boolean keepHigher) {
         if (input.isEmpty()) {
             return input;
         }
         List<TopiaryMesh.Vertex> output = new ArrayList<>(input.size() + 1);
         TopiaryMesh.Vertex previous = input.get(input.size() - 1);
-        float last = previous.position().component(axis) - plane;
+        float last = previous.component(axis) - plane;
         for (TopiaryMesh.Vertex vertex : input) {
-            float distance = vertex.position().component(axis) - plane;
+            float distance = vertex.component(axis) - plane;
             if (distance * last < 0) {
                 output.add(previous.interpolate(vertex, last / (last - distance), axis, plane));
             }
@@ -814,6 +831,7 @@ final class BoxEdgingMesh {
     // of trimmed ends together without pinching the inside of a tight turn.
     private static Point spine(Point p, Profile shape) {
         int key = shape.key;
+        if (key > 15) return HedgeDiagonal.spine(p, key, shape.rounded);
         boolean ns = (key & (NORTH | SOUTH)) != 0, ew = (key & (EAST | WEST)) != 0;
         float x = .5f, z = .5f;
         if (ns && ew && Integer.bitCount(key) == 2) {
@@ -840,14 +858,14 @@ final class BoxEdgingMesh {
     private static void roundedRoof(List<Face> roof, List<List<Point>> patches, List<Edge> edges,
                                     Profile shape, float height, Foliage rim) {
         for (Edge edge : edges) {
-            if (edge.port() != 0) continue;
+            if (edge.port(shape.key) != 0) continue;
             Point a = edge.a, b = edge.b;
             Point ca = spine(a, shape), cb = spine(b, shape);
             Point ma = a.mix(ca, rim.mid / HALF_WIDTH), mb = b.mix(cb, rim.mid / HALF_WIDTH);
             Point ta = a.mix(ca, rim.radius / HALF_WIDTH), tb = b.mix(cb, rim.radius / HALF_WIDTH);
             TopiaryMesh.Vec n = edge.outward();
             float side = wallTone(n), mid = (side + 0.97f) * .5f;
-            boolean alongX = Math.abs(n.z()) >= Math.abs(n.x());
+            boolean alongX = projectsAlongX(n);
             // Use the same world-space projections as the wall and top respectively.
             roof.add(new Face(rimWall(a, height - rim.radius, side, alongX),
                 rimWall(ma, height - rim.mid, mid, alongX), rimWall(mb, height - rim.mid, mid, alongX),
@@ -876,14 +894,14 @@ final class BoxEdgingMesh {
     // At a change in height the taller wall shows through just above the ends of
     // the two curved shoulders. Fill those two slivers without closing a level join.
     private static void closeSteps(List<Face> faces, int mask, float height, Foliage rim) {
-        for (int side = 0; side < 4; side++) {
-            if ((mask & (1 << side)) == 0) continue;
-            boolean alongX = (side & 1) == 0;
+        for (HedgeDirection arm : HedgeDirection.ALL) {
+            if ((mask & arm.bit) == 0) continue;
+            boolean alongX = Math.abs(arm.dx) <= Math.abs(arm.dz);
             for (int sign = -1; sign <= 1; sign += 2) {
-                float x = 0.5f - sign * HALF_WIDTH;
-                Point corner = new Point(x, 0).rotate(side);
-                Point middle = new Point(x + sign * rim.mid, 0).rotate(side);
-                Point end = new Point(x + sign * rim.radius, 0).rotate(side);
+                float across = -sign * HALF_WIDTH;
+                Point corner = HedgeDiagonal.end(arm, across);
+                Point middle = HedgeDiagonal.end(arm, across + sign * rim.mid);
+                Point end = HedgeDiagonal.end(arm, across + sign * rim.radius);
                 var low = rimWall(corner, height - rim.radius, .80f, alongX);
                 var top = rimWall(end, height, .80f, alongX);
                 var high = rimWall(corner, height, .80f, alongX);
@@ -901,6 +919,11 @@ final class BoxEdgingMesh {
         return 0.80f - 0.035f * normal.x() - 0.024f * normal.z();
     }
 
+    private static boolean projectsAlongX(TopiaryMesh.Vec normal) {
+        // Both halves of a 45° side must pick the same texture axis despite rounding.
+        return Math.abs(normal.z()) + EPSILON >= Math.abs(normal.x());
+    }
+
     private static void emitCap(List<Face> faces, List<List<Point>> patches, float y, boolean top, Layer layer) {
         for (List<Point> patch : patches) {
             List<TopiaryMesh.Vertex> vertices = new ArrayList<>(patch.size());
@@ -916,7 +939,7 @@ final class BoxEdgingMesh {
 
     private static void emitWall(List<Face> faces, Edge edge, float y0, float y1, Layer layer) {
         TopiaryMesh.Vec normal = edge.outward();
-        boolean alongX = Math.abs(normal.z()) >= Math.abs(normal.x());
+        boolean alongX = projectsAlongX(normal);
         float u0 = alongX ? edge.a.x : edge.a.z;
         float u1 = alongX ? edge.b.x : edge.b.z;
         float tone = wallTone(normal) * layer.light;
@@ -935,7 +958,7 @@ final class BoxEdgingMesh {
         };
     }
 
-    private static void emitPolygon(List<Face> faces, List<TopiaryMesh.Vertex> vertices, boolean sprig, boolean doubleSided,
+    static void emitPolygon(List<Face> faces, List<TopiaryMesh.Vertex> vertices, boolean sprig, boolean doubleSided,
                                     int projection) {
         if (vertices.size() < 3) {
             return;
@@ -973,7 +996,7 @@ final class BoxEdgingMesh {
 
     record Profile(int key, int rounded) {
         Profile {
-            rounded &= key & 15;
+            rounded &= key;
         }
     }
 
@@ -989,7 +1012,7 @@ final class BoxEdgingMesh {
         }
     }
 
-    private record Point(float x, float z) {
+    record Point(float x, float z) {
         Point rotate(int turns) {
             return switch (turns) {
                 case 1 -> new Point(1 - z, x);
@@ -1021,11 +1044,12 @@ final class BoxEdgingMesh {
             return new TopiaryMesh.Vec(b.z - a.z, 0, a.x - b.x).normalized();
         }
 
-        int port() {
-            if (a.z == 0 && b.z == 0) return NORTH;
-            if (a.x == 1 && b.x == 1) return EAST;
-            if (a.z == 1 && b.z == 1) return SOUTH;
-            if (a.x == 0 && b.x == 0) return WEST;
+        int port(int key) {
+            if (key > 15) return HedgeDiagonal.port(a, b, key);
+            if (a.z == 0 && b.z == 0) return NORTH & key;
+            if (a.x == 1 && b.x == 1) return EAST & key;
+            if (a.z == 1 && b.z == 1) return SOUTH & key;
+            if (a.x == 0 && b.x == 0) return WEST & key;
             return 0;
         }
     }

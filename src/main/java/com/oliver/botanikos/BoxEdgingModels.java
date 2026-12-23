@@ -36,7 +36,6 @@ import net.minecraft.util.math.random.Random;
 import net.minecraft.world.BlockRenderView;
 
 final class BoxEdgingModels {
-    private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
 
     private BoxEdgingModels() {
     }
@@ -151,7 +150,8 @@ final class BoxEdgingModels {
                 Parts parts = meshes.parts(key, false, layers, 0, 0, bend);
                 meshes.emit(parts.body, emitter, phase);
                 meshes.emit(parts.roof, emitter, phase);
-                if (layers < 8 || !context.isFaceCulled(Direction.DOWN)) {
+                // A supporting block covers only the anchor, not the span beyond its edge.
+                if (key > 15 || layers < 8 || !context.isFaceCulled(Direction.DOWN)) {
                     meshes.emit(parts.bottom, emitter, phase);
                 }
                 AccentMeshes accents = meshes.accents(new AccentKey(key, false, layers, 0, 0, key, null, phaseIndex, bend));
@@ -161,15 +161,16 @@ final class BoxEdgingModels {
             }
             int shorter = run.shorter(), above = run.above(), below = run.below(), belowShorter = run.belowShorter();
             int visible = BoxEdgingFootprint.stepProfile(key, below, belowShorter);
-            int borrowed = visible & ~key & 15;
-            int roundedBase = belowShorter & ~key;
+            int borrowed = visible & ~key;
+            int roundedBase = borrowed & belowShorter;
             int roundedTop = roundedBase | shorter;
             BoxEdgingMesh.Profile covering = above == BoxEdgingMesh.NO_CONTACT ? null : new BoxEdgingMesh.Profile(
                 BoxEdgingFootprint.stepProfile(above, key, shorter), shorter & ~above);
-            boolean roofVisible = covering != null || layers < 8 || bend != HedgeSlope.FLAT || !context.isFaceCulled(Direction.UP);
+            boolean roofVisible = covering != null || visible > 15 || layers < 8
+                || bend != HedgeSlope.FLAT || !context.isFaceCulled(Direction.UP);
             Parts parts = meshes.parts(visible, true, layers, roundedBase, roundedTop, bend);
             meshes.emit(parts.body, emitter, phase);
-            for (int side = 0; side < SIDES.length; side++) {
+            for (int side = 0; side < parts.ports.size(); side++) {
                 int bit = 1 << side;
                 PortMeshes port = parts.ports.get(side);
                 if ((borrowed & bit) != 0) {
@@ -197,7 +198,7 @@ final class BoxEdgingModels {
                 meshes.emit(parts.lowerWalls, emitter, phase);
                 meshes.emitContact(emitter, phase, new Contact(new BoxEdgingMesh.Profile(visible, roundedBase),
                     new BoxEdgingMesh.Profile(below, belowShorter), false, layers, bend));
-            } else if (layers < 8 || !context.isFaceCulled(Direction.DOWN)) {
+            } else if (visible > 15 || layers < 8 || !context.isFaceCulled(Direction.DOWN)) {
                 meshes.emit(parts.bottom, emitter, phase);
             }
             AccentMeshes accents = meshes.accents(new AccentKey(visible, true, layers, roundedBase, roundedTop,
@@ -326,7 +327,7 @@ final class BoxEdgingModels {
         private Mesh mesh(List<BoxEdgingMesh.Face> faces, int layers, HedgeSlope bend) {
             MeshBuilder builder = renderer.meshBuilder();
             QuadEmitter emitter = builder.getEmitter();
-            for (BoxEdgingMesh.Face face : BoxEdgingMesh.seat(faces, layers, bend)) {
+            for (BoxEdgingMesh.Face face : HedgeUv.split(BoxEdgingMesh.seat(faces, layers, bend))) {
                 Sprite sprite = face.sprig() ? sprigs : canopy;
                 TopiaryMesh.Vec normal = face.normal();
                 meshFace(emitter, sprite, normal, face.projection(), face.a(), face.b(), face.c(), face.d());

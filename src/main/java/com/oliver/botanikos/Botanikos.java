@@ -43,6 +43,10 @@ public final class Botanikos implements ModInitializer {
         return TopiaryBlock.isLegacyState(block.getDefaultState());
     }
 
+    public static boolean isHedge(Block block) {
+        return block instanceof BoxEdgingBlock;
+    }
+
     @Override
     public void onInitialize() {
         LegacyTopiary.register();

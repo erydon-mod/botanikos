@@ -3,10 +3,10 @@ package com.oliver.botanikos;
 import static com.oliver.botanikos.BoxEdgingFootprint.*;
 
 /** One signed nibble per side, in eighths of a block. A join takes half the rise on each side. */
-record HedgeSlope(int mask, int rise, int lowerMask, int lowerRise, boolean stretch) {
+record HedgeSlope(int mask, long rise, int lowerMask, long lowerRise, boolean stretch) {
     static final HedgeSlope FLAT = new HedgeSlope(0, 0, 0, 0, false);
 
-    static HedgeSlope of(int mask, int rise, int below, int belowRise, boolean stretch) {
+    static HedgeSlope of(int mask, long rise, int below, long belowRise, boolean stretch) {
         if ((rise | belowRise) == 0 && !stretch) return FLAT;
         return new HedgeSlope(mask, rise, below, belowRise, stretch);
     }
@@ -15,8 +15,8 @@ record HedgeSlope(int mask, int rise, int lowerMask, int lowerRise, boolean stre
         return (north & 15) | (east & 15) << 4 | (south & 15) << 8 | (west & 15) << 12;
     }
 
-    private static int delta(int packed, int side) {
-        return packed << (28 - 4 * side) >> 28;
+    private static int delta(long packed, int side) {
+        return (int) (packed << (60 - 4 * side) >> 60);
     }
 
     float height(float x, float y, float z, float offset) {
@@ -33,8 +33,23 @@ record HedgeSlope(int mask, int rise, int lowerMask, int lowerRise, boolean stre
         return y + (offset + top) * (stretch ? 2 - 2 * y : 1);
     }
 
-    private static float tilt(int mask, int rise, float x, float z) {
+    private static float tilt(int mask, long rise, float x, float z) {
         if (rise == 0) return 0;
+        if (mask > 15) {
+            // Each arm owns half the distance to its neighbour. Measure along
+            // its axis, so all points across the open end land at the same Y.
+            float best = 0, height = 0;
+            for (int arms = mask; arms != 0; arms &= arms - 1) {
+                int index = Integer.numberOfTrailingZeros(arms);
+                HedgeDirection arm = HedgeDirection.ALL[index];
+                float along = (x - .5f) * arm.ux + (z - .5f) * arm.uz;
+                if (along > best) {
+                    best = along;
+                    height = delta(rise, index) * Math.min(1, along / arm.length) / 16;
+                }
+            }
+            return height;
+        }
         x = Math.max(0, Math.min(1, x));
         z = Math.max(0, Math.min(1, z));
         int n = delta(rise, 0), e = delta(rise, 1), s = delta(rise, 2), w = delta(rise, 3);

@@ -56,20 +56,94 @@ public final class HedgeSlopeTest implements BlockRenderView {
             new HedgeSlopeTest().run(hedge);
             new HedgeSlopeTest().stack(hedge);
             new HedgeSlopeTest().junction(hedge);
+            new HedgeSlopeTest().diagonals(hedge);
         }
         RendererAccess.INSTANCE.registerRenderer(IndigoRenderer.INSTANCE);
         new HedgeSlopeTest().render(Botanikos.BOX_EDGING, TopiaryMesh.Species.BUXUS, "box_edging_repeat");
         new HedgeSlopeTest().render(Botanikos.YEW_HEDGE, TopiaryMesh.Species.YEW, "yew_hedge_repeat");
-        System.out.println("Hedge rims, lighting, slope joins, roof heights, texture phases, cache and outlines passed.");
+        System.out.println("Hedge rims, lighting, slope joins, diagonals, texture phases, cache and outlines passed.");
+    }
+
+    private void diagonals(Block hedge) {
+        var other = hedge == Botanikos.BOX_EDGING ? Botanikos.YEW_HEDGE : Botanikos.BOX_EDGING;
+        var offsets = new HashSet<BlockPos>();
+        for (HedgeDirection dir : HedgeDirection.ALL) {
+            if (dir.ordinal() < 4) continue;
+            BlockPos target = START.add(dir.dx, 0, dir.dz);
+            check(offsets.add(target) && dir.dx != 0 && dir.dz != 0 && Math.abs(dir.dx) + Math.abs(dir.dz) <= 3,
+                "Invalid diagonal direction " + dir);
+            cells.clear();
+            plant(hedge, START, 8, false);
+            plant(other, target, 8, false);
+            checkLink(START, target, dir, false);
+            plant(hedge, target, 8, false);
+            checkLink(START, target, dir, true);
+            // A nearer hedge in either corner outranks a shortcut across the bend.
+            for (BlockPos corner : List.of(START.add(dir.dx, 0, 0), START.add(0, 0, dir.dz))) {
+                cells.put(corner, Blocks.STONE.getDefaultState());
+                checkLink(START, target, dir, true);
+                cells.put(corner, hedge.getDefaultState());
+                checkLink(START, target, dir, false);
+                cells.remove(corner);
+            }
+            if (Math.abs(dir.dx) + Math.abs(dir.dz) == 3) {
+                int mx = dir.dx / 2, mz = dir.dz / 2;
+                for (BlockPos gap : List.of(START.add(mx, 0, mz), target.add(-mx, 0, -mz))) {
+                    for (BlockState blocker : List.of(Blocks.STONE.getDefaultState(), hedge.getDefaultState(),
+                            Blocks.VOID_AIR.getDefaultState())) {
+                        cells.put(gap, blocker);
+                        checkLink(START, target, dir, false);
+                    }
+                    cells.put(gap, Blocks.WATER.getDefaultState());
+                    checkLink(START, target, dir, true);
+                    cells.remove(gap);
+                }
+            }
+            for (int rise : new int[] {1, 2, 3}) {
+                cells.clear();
+                plant(hedge, START, 8, true);
+                BlockPos high = plant(hedge, target, 8 + rise, true);
+                checkLink(START, high, dir, rise <= 2);
+                checkLink(START.up(), high.up(), dir, rise <= 2);
+                if (rise <= 2) {
+                    if (dir == HedgeDirection.ESE) {
+                        cells.put(START.east().up(), Blocks.STONE.getDefaultState());
+                        checkLink(START, high, dir, false);
+                        cells.remove(START.east().up());
+                    }
+                    check(survey(START).above() == dir.bit && survey(START.up()).below() == dir.bit,
+                        "Missing stacked diagonal " + dir);
+                    cells.remove(high.up());
+                    cells.put(high, cells.get(high).with(BoxEdgingBlock.TALL, false));
+                    check(survey(START).shorter() == dir.bit && survey(START.up()).belowShorter() == dir.bit,
+                        "Missing short diagonal transition " + dir);
+                }
+            }
+        }
+        check(offsets.size() == 12, "Expected four 1:1 and eight 2:1 offsets");
+        check(BoxEdgingFootprint.stepProfile(HedgeDirection.NE.bit, EAST, EAST) == HedgeDirection.NE.bit,
+            "A lower shoulder folded across a diagonal above");
+    }
+
+    private void checkLink(BlockPos a, BlockPos b, HedgeDirection dir, boolean linked) {
+        HedgeDirection back = HedgeDirection.ALL[dir.ordinal() ^ 2];
+        check(((survey(a).key() & dir.bit) != 0) == linked && ((survey(b).key() & back.bit) != 0) == linked,
+            "Expected connection=" + linked + " in both directions for " + dir + " at " + a + " and " + b);
     }
 
     private static void checkRims(BoxEdgingMesh.Foliage foliage) {
         check(foliage.mid < .035f, "Inner leaves protrude through the rounded edge");
         // A clipped end can cut an elbow across several polygons. No strip should
         // fold back on itself or leave a gap between the top and the sides.
-        for (int mask = 0; mask < 16; mask++) {
-            for (int rounded = 0; rounded < 16; rounded++) {
-                if ((mask & rounded) != rounded) continue;
+        var masks = new java.util.ArrayList<Integer>();
+        for (int mask = 0; mask < 16; mask++) masks.add(mask);
+        masks.addAll(List.of(HedgeDirection.SE.bit, HedgeDirection.NNE.bit | HedgeDirection.SSW.bit,
+            WEST | HedgeDirection.SE.bit, EAST | SOUTH | HedgeDirection.NW.bit,
+            WEST | HedgeDirection.ENE.bit | HedgeDirection.ESE.bit,
+            HedgeDirection.SSE.bit | HedgeDirection.ESE.bit, HedgeDirection.SE.bit | HedgeDirection.ENE.bit,
+            HedgeDirection.NW.bit | HedgeDirection.SW.bit | HedgeDirection.ENE.bit | HedgeDirection.ESE.bit));
+        for (int mask : masks) {
+            for (int rounded = mask; ; rounded = (rounded - 1) & mask) {
                 var g = BoxEdgingMesh.geometry(mask, true, rounded, rounded, foliage);
                 float area = 0;
                 for (var face : g.roof()) {
@@ -78,7 +152,8 @@ public final class HedgeSlopeTest implements BlockRenderView {
                     var diagonal = face.c().position().minus(a);
                     float first = face.b().position().minus(a).cross(diagonal).y();
                     float second = diagonal.cross(face.d().position().minus(a)).y();
-                    check(first >= -1e-7f && second >= -1e-7f && face.normal().y() > 0, "Folded hedge rim");
+                    check(first >= -1e-7f && second >= -1e-7f && face.normal().y() > 0,
+                        "Folded hedge rim at " + mask + "/" + rounded);
                     area += first + second;
                 }
                 for (var face : g.bottom()) {
@@ -102,6 +177,7 @@ public final class HedgeSlopeTest implements BlockRenderView {
                     }
                     check(section.size() == 6, "Missing shoulder at " + mask + "/" + rounded + "/" + side);
                 }
+                if (rounded == 0) break;
             }
         }
     }
@@ -172,7 +248,61 @@ public final class HedgeSlopeTest implements BlockRenderView {
                 float radius = species == TopiaryMesh.Species.YEW ? 7f / 64 : 5f / 64;
                 check(wallTop[0] == (pos.equals(START) ? 1 : 1 - radius), "Wrong rim on stack");
             }
+
+            // The midpoint straddles the origin of the six-block sheet. Check each
+            // half independently, including an uphill stack across a section edge.
+            for (var dir : List.of(HedgeDirection.SE, HedgeDirection.ESE, HedgeDirection.WSW)) {
+                cells.clear();
+                boolean tall = dir != HedgeDirection.SE;
+                int rise = dir == HedgeDirection.ESE ? 2 : 0;
+                BlockPos low = plant(hedge, START, 8, tall);
+                BlockPos high = plant(hedge, START.add(dir.dx, 0, dir.dz), 8 + rise, tall);
+                if (rise != 0) plant(hedge, START.west(), 8, true);
+                double seam = START.getY() + (tall ? 2 : .5) + rise / 16.0;
+                for (var pos : List.of(low, high)) {
+                    var arm = pos.equals(low) ? dir : HedgeDirection.ALL[dir.ordinal() ^ 2];
+                    renderArm(model, tall ? pos.up() : pos, arm, seam, foliage.radius, leaves, sprigs);
+                }
+            }
         }
+    }
+
+    private void renderArm(BoxEdgingModels.EdgingModel model, BlockPos pos, HedgeDirection arm, double seam,
+                           float radius, Sprite leaves, Sprite sprigs) {
+        BlockState state = cells.get(pos);
+        var capture = new Capture();
+        capture.covered = true;
+        model.emitBlockQuads(this, state, pos, null, capture);
+        int[] ends = {0};
+        capture.builder.build().forEach(quad -> {
+            checkLighting(quad);
+            Sprite sprite = quad.u(0) >= sprigs.getMinU() ? sprigs : leaves;
+            for (int i = 0; i < 4; i++) {
+                float u = (quad.u(i) - sprite.getMinU()) / (sprite.getMaxU() - sprite.getMinU());
+                float v = (quad.v(i) - sprite.getMinV()) / (sprite.getMaxV() - sprite.getMinV());
+                check(u >= 0 && u <= 1 && v >= 0 && v <= 1, "Diagonal UV outside sprite");
+                if (sprite == sprigs) continue;
+                float x = quad.x(i) - .5f, z = quad.z(i) - .5f;
+                if (Math.abs(x * arm.ux + z * arm.uz - arm.length) > 1e-5) continue;
+                float across = z * arm.ux - x * arm.uz;
+                double drop = seam - pos.getY() - quad.y(i);
+                if (Math.abs(drop) < 1e-5 && Math.abs(Math.abs(across) + radius - .25) < 1e-5) {
+                    checkPhase(pos, new TopiaryMesh.Vec(quad.x(i), quad.y(i), quad.z(i)), 0, u, v);
+                    float winding = (quad.z(2) - quad.z(0)) * (quad.x(3) - quad.x(1))
+                        - (quad.x(2) - quad.x(0)) * (quad.z(3) - quad.z(1));
+                    check(winding > 0, "Inverted diagonal roof");
+                    ends[0] |= across < 0 ? 1 : 2;
+                }
+                if (Math.abs(drop - radius) < 1e-5 && Math.abs(Math.abs(across) - .25) < 1e-5) {
+                    ends[0] |= across < 0 ? 4 : 8;
+                }
+            }
+        });
+        check(ends[0] == 15, "Incomplete diagonal rim " + arm + " at " + pos + " (" + ends[0] + ")");
+        var ray = Vec3d.ofBottomCenter(pos).add(arm.dx * .45, 0, arm.dz * .45);
+        var hit = state.getOutlineShape(this, pos).raycast(ray.add(0, 2, 0), ray.add(0, -2, 0), pos);
+        check(hit != null && Math.abs(hit.getPos().y - seam) <= .06251, "Picking missed diagonal " + arm);
+        check(state.getCollisionShape(this, pos, ShapeContext.absent()).isEmpty(), "Diagonal blocks passage");
     }
 
     private static void checkLighting(QuadView quad) {
@@ -190,8 +320,9 @@ public final class HedgeSlopeTest implements BlockRenderView {
     @SuppressWarnings("removal")
     private static final class Capture implements RenderContext {
         final MeshBuilder builder = IndigoRenderer.INSTANCE.meshBuilder();
+        boolean covered;
         public QuadEmitter getEmitter() { return builder.getEmitter(); }
-        public boolean isFaceCulled(Direction side) { return false; }
+        public boolean isFaceCulled(Direction side) { return covered; }
         public boolean hasTransform() { return false; }
         public void pushTransform(QuadTransform transform) { throw new UnsupportedOperationException(); }
         public void popTransform() { throw new UnsupportedOperationException(); }
@@ -285,13 +416,17 @@ public final class HedgeSlopeTest implements BlockRenderView {
         return BoxEdgingBlock.survey(cells.get(pos), this, pos);
     }
 
-    private BoxEdgingBlock.Layout verify(BlockPos pos, int mask, int slope) {
+    private BoxEdgingBlock.Layout verify(BlockPos pos, int mask, long slope) {
         reads = 0;
         var layout = survey(pos);
         check(layout.key() == mask && layout.slope() == slope,
             "Expected " + mask + "/" + slope + " at " + pos + ", got " + layout);
         BlockState state = cells.get(pos);
-        check(state.get(BoxEdgingBlock.TALL) || reads <= 8, "Low hedge scanned beyond neighbours");
+        // A straight run still needs at most four cardinal probes plus a tier crossing.
+        // Exposed quadrants also look for the twelve diagonal endpoints.
+        int layers = state.get(BoxEdgingBlock.LAYERS);
+        int budget = mask == (EAST | WEST) || mask == (NORTH | SOUTH) ? 8 : layers > 2 && layers < 7 ? 16 : 32;
+        check(state.get(BoxEdgingBlock.TALL) || reads <= budget, "Low hedge scanned beyond neighbours");
         check(state.getCollisionShape(this, pos, ShapeContext.absent()).isEmpty(), "Hedge blocks passage");
         return layout;
     }

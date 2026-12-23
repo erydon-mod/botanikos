@@ -1,4 +1,4 @@
-# ERYDON Botanikos 1.0.12
+# ERYDON Botanikos 1.0.13
 
 ![Animated Botanikos logo](docs/branding/botanikos-logo.gif)
 
@@ -45,7 +45,11 @@ Automatic placement responds to the blocks you build. The vine never spreads on 
 
 ### Hedges
 
+![Boxwood at 45° and yew at a shallower angle, rendered from the hedge models. The squares show where to plant each piece.](docs/hedge-diagonals.png)
+
 Place **Boxwood Hedge** (`botanikos:box_edging`) or **Yew Hedge** (`botanikos:yew_hedge`) along a path or around a bed. A single row is half a block wide and half a block high. Adjacent pieces of the same species join across block boundaries. Two perpendicular neighbours form a rounded bend, and three or four form a junction. Both species use the matching topiary's 64-pixel foliage artwork on a continuous six-by-six repeat.
+
+For a **45° diagonal**, place each matching piece one block along and one across. For a **shallower diagonal**, go two blocks along and one across. Leave both spaces between the ends clear. A closer connection takes priority, so filling in a corner makes the hedge follow the bend.
 
 Both hedges have dark green foliage. Yew has a cooler green and a softer curve along the top, with sprays of needles wrapping over the edges.
 
@@ -107,7 +111,7 @@ To build from source, use Java 17 and run `gradlew.bat build` on Windows or `./g
 
 The build checks wisteria connections and mesh reuse, topiary meshes and selection outlines, lawn height pairs, corners, stacked joins and the supported foliage lighting calls. Run `gradlew.bat verifyWisteria` for a breakdown of the geometry used in sample vine layouts. Run `gradlew.bat benchmarkLawn` separately to measure the CPU time and geometry used to build eight sample lawns. See the [lawn performance audit](docs/lawn-performance.md) for the comparison of 0.1.12 and 0.1.13.
 
-Run `gradlew.bat verifyOrnamentalGrasses` to check all 72 grass layouts and 36 lavender layouts, texture coverage, selection by position and rendering with Indigo. Run `gradlew.bat verifyHedgeSlopes` to check sloping hedge joins, texture alignment, selection and mesh reuse.
+Run `gradlew.bat verifyOrnamentalGrasses` to check all 72 grass layouts and 36 lavender layouts, texture coverage, selection by position and rendering with Indigo. Run `gradlew.bat verifyHedgeSlopes` to check diagonal and sloping hedge joins, texture alignment, selection and mesh reuse.
 
 Run `gradlew.bat check verifyTopiaryMigration` for the same checks as GitHub. The server tests use a disposable Fabric GameTest world. They cover planting and resizing lavender and grasses, hedges following changes to the ground, selection over low layers, and medium and large topiary surviving conversion and reloading across a chunk boundary. The report is in `build/test-results/topiary-migration/result.xml`.
 

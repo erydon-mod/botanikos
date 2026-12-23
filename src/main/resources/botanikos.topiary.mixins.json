@@ -9,5 +9,6 @@
     "TopiaryBreakReachMixin",
     "TopiaryUseReachMixin"
   ],
+  "client": ["HedgeRedrawMixin"],
   "injectors": {"defaultRequire": 1}
 }

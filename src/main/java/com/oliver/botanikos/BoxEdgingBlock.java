@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.client.item.TooltipContext;
 import net.minecraft.item.ItemPlacementContext;
@@ -27,6 +28,7 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.util.shape.VoxelShapes;
 import net.minecraft.world.BlockView;
+import net.minecraft.world.World;
 import net.minecraft.world.WorldAccess;
 
 final class BoxEdgingBlock extends Block {
@@ -38,7 +40,6 @@ final class BoxEdgingBlock extends Block {
         Direction.SOUTH, Properties.SOUTH, Direction.WEST, Properties.WEST);
     private static final int PROFILE_COUNT = 16;
     private static final int SHAPE_RESOLUTION = 16;
-    private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
     private static final VoxelShape[][] SHORT_SHAPES = buildShapes(false);
     private static final VoxelShape[][] TALL_SHAPES = buildShapes(true);
     private static final Map<StepShape, VoxelShape> STEP_SHAPES = new ConcurrentHashMap<>();
@@ -97,10 +98,10 @@ final class BoxEdgingBlock extends Block {
     }
 
     record Layout(int key, int shorter, int above, int below, int belowShorter, HedgeSlope bend) {
-        int slope() { return bend.rise(); }
+        long slope() { return bend.rise(); }
     }
 
-    private record Row(int mask, int shorter, int rise) {
+    private record Row(int mask, int shorter, long rise) {
         static final Row NONE = new Row(-1, 0, 0);
     }
 
@@ -112,7 +113,7 @@ final class BoxEdgingBlock extends Block {
         Row here = row(state, world, pos, 0, cursor, tall);
         Row below = Row.NONE, above = Row.NONE;
         boolean stretch = false;
-        int lowerRise = 0;
+        long lowerRise = 0;
         if (tall) {
             BlockState lower = PlantingSurface.outlineNeighbor(world, cursor.set(pos, Direction.DOWN));
             BlockState upper = PlantingSurface.outlineNeighbor(world, cursor.set(pos, Direction.UP));
@@ -135,11 +136,13 @@ final class BoxEdgingBlock extends Block {
         Block species = state.getBlock();
         int layers = state.get(LAYERS);
         int crossing = layers >= 7 ? 1 : layers <= 2 ? -1 : 0;
-        int mask = connectionMask(state), shorter = 0, rise = 0;
-        for (int i = 0; i < SIDES.length; i++) {
-            int bit = 1 << i;
-            if (!checkHeight && (mask & bit) != 0) continue;
-            cursor.set(pos, SIDES[i]).move(0, dy, 0);
+        int mask = connectionMask(state), shorter = 0;
+        long rise = 0;
+        int x = pos.getX(), y = pos.getY() + dy, z = pos.getZ();
+        // Cardinal, then 45°, then 2:1. A nearer arm occupies the whole quadrant.
+        for (HedgeDirection arm : HedgeDirection.ALL) {
+            if ((mask & arm.closer) != 0 || !checkHeight && (mask & arm.bit) != 0) continue;
+            cursor.set(x + arm.dx, y, z + arm.dz);
             BlockState neighbour = PlantingSurface.outlineNeighbor(world, cursor);
             int delta = neighbour.isOf(species) ? neighbour.get(LAYERS) - layers : 8;
             if (Math.abs(delta) > 2 && crossing != 0) {
@@ -150,11 +153,57 @@ final class BoxEdgingBlock extends Block {
                 if (neighbour.isOf(species)) delta = crossing * 8 + neighbour.get(LAYERS) - layers;
             }
             if (Math.abs(delta) > 2) continue;
-            mask |= bit;
-            rise |= (delta & 15) << (4 * i);
-            if (checkHeight && !neighbour.get(TALL)) shorter |= bit;
+            if (arm.closer != 0 && !clearRoute(world, cursor, x, z, 8 * y + layers, delta, arm)) continue;
+            mask |= arm.bit;
+            rise |= (delta & 15L) << (4 * arm.ordinal());
+            if (checkHeight && !neighbour.get(TALL)) shorter |= arm.bit;
         }
         return new Row(mask, shorter, rise);
+    }
+
+    // Both ends inspect the same columns, regardless of placement order or a
+    // step across a block boundary. Heights are in eighths, with 8 at y = 0.
+    private static boolean clearRoute(BlockView world, BlockPos.Mutable cursor, int x, int z,
+                                      int height, int delta, HedgeDirection arm) {
+        int low = height + Math.min(0, delta), high = height + Math.max(0, delta);
+        // Mirror the uphill air check when looking down from a pasted, unsupported row.
+        if (delta < 0 && ((low - 1) >> 3) != ((high - 1) >> 3)
+            && PlantingSurface.outlineNeighbor(world, cursor.set(x, (low - 1) >> 3, z)).isAir()) return false;
+        int tx = x + arm.dx, tz = z + arm.dz;
+        if (arm.length < 1) {
+            return clearColumn(world, cursor, tx, z, low, high, false)
+                && clearColumn(world, cursor, x, tz, low, high, false);
+        }
+        // Divide towards zero to get the single step along the longer axis.
+        // The two middle cells carry the span. The outer corners prevent an X
+        // across parallel rows, as in ERYDON's Georgian wall connection rule.
+        int mx = arm.dx / 2, mz = arm.dz / 2;
+        return clearColumn(world, cursor, x + mx, z + mz, low, high, true)
+            && clearColumn(world, cursor, tx - mx, tz - mz, low, high, true)
+            && clearColumn(world, cursor, x + 2 * mx, z + 2 * mz, low, high, false)
+            && clearColumn(world, cursor, tx - 2 * mx, tz - 2 * mz, low, high, false);
+    }
+
+    private static boolean clearColumn(BlockView world, BlockPos.Mutable cursor, int x, int z,
+                                       int low, int high, boolean passage) {
+        // A missing chunk is not a clear passage. Never load one while picking.
+        if (world instanceof World level) {
+            world = level.getChunkManager().getWorldChunk(x >> 4, z >> 4);
+            if (world == null) return false;
+        }
+        int first = (low - 1) >> 3, last = (high - 1) >> 3;
+        // Include any shorter connection reachable by either end on a nearby tier.
+        for (int row = (low - 3) >> 3; row <= ((high + 1) >> 3); row++) {
+            BlockState cell = world.getBlockState(cursor.set(x, row, z));
+            if (cell.getBlock() instanceof BoxEdgingBlock) {
+                int base = row * 8 + cell.get(LAYERS);
+                if (base >= low - 2 && base <= high + 2) return false;
+            }
+            if (row < first || row > last) continue;
+            if (cell.isOf(Blocks.VOID_AIR) || passage && !cell.isAir() && !cell.isOf(Blocks.WATER)) return false;
+            if (row == last && cell.isAir()) break; // Nothing can be planted on air.
+        }
+        return true;
     }
 
     @Override
@@ -163,9 +212,9 @@ final class BoxEdgingBlock extends Block {
         int layers = state.get(LAYERS);
         boolean tall = state.get(TALL);
         int profile = BoxEdgingFootprint.stepProfile(run.key, run.below, run.belowShorter);
-        int lowerCaps = run.belowShorter & ~run.key;
+        int lowerCaps = profile & run.belowShorter & ~run.key;
         int upperCaps = lowerCaps | run.shorter;
-        if (run.bend != HedgeSlope.FLAT) {
+        if (profile > 15 || run.bend != HedgeSlope.FLAT) {
             var incline = new Incline(profile, layers, tall, lowerCaps, upperCaps, run.bend);
             return SLOPE_SHAPES.asMap().computeIfAbsent(incline, BoxEdgingBlock::buildIncline);
         }
@@ -176,6 +225,7 @@ final class BoxEdgingBlock extends Block {
     @Override
     public void appendTooltip(ItemStack stack, BlockView world, List<Text> tooltip, TooltipContext context) {
         tooltip.add(Text.translatable(tooltipKey).formatted(Formatting.GRAY));
+        tooltip.add(Text.translatable("tooltip.botanikos.hedge.diagonal").formatted(Formatting.GRAY));
         tooltip.add(Text.translatable("tooltip.botanikos.hedge.stack").formatted(Formatting.GRAY));
     }
 
@@ -276,13 +326,17 @@ final class BoxEdgingBlock extends Block {
     private static VoxelShape buildIncline(Incline run) {
         float offset = PlantingSurface.verticalOffset(run.layers);
         VoxelShape shape = VoxelShapes.empty();
-        for (int z = 0; z < SHAPE_RESOLUTION; z++) {
+        // A two-by-one half ends a block from the centre, plus the
+        // projection of its half width. Only these wider runs need extra rows.
+        int padding = run.profile > 255 ? 10 : run.profile > 15 ? 3 : 0;
+        int end = SHAPE_RESOLUTION + padding;
+        for (int z = -padding; z < end; z++) {
             float pz = (z + .5f) / SHAPE_RESOLUTION;
             int start = 0, bottom = 0, top = 0;
-            for (int x = 0; x <= SHAPE_RESOLUTION; x++) {
+            for (int x = -padding; x <= end; x++) {
                 float px = (x + .5f) / SHAPE_RESOLUTION;
                 int low = 0, high = 0;
-                if (x < SHAPE_RESOLUTION && BoxEdgingFootprint.contains(run.profile, false, px, pz,
+                if (x < end && BoxEdgingFootprint.contains(run.profile, false, px, pz,
                         BoxEdgingFootprint.HALF_WIDTH, run.lowerCaps)) {
                     boolean full = run.tall && (run.lowerCaps == run.upperCaps
                         || BoxEdgingFootprint.contains(run.profile, false, px, pz, BoxEdgingFootprint.HALF_WIDTH, run.upperCaps));

@@ -11,7 +11,27 @@ final class BoxEdgingFootprint {
     }
 
     static int stepProfile(int profile, int below, int belowShorter) {
-        return below >= 0 && belowShorter != 0 ? (profile | below) & 15 : profile;
+        if (below < 0 || belowShorter == 0) return profile;
+        if ((profile | below) <= 15) return profile | below;
+        // Only the low neighbours need to carry a rounded shoulder up a tier.
+        // A new, nearer branch upstairs takes precedence over that shoulder.
+        int result = profile;
+        for (int bits = belowShorter & ~profile; bits != 0; bits &= bits - 1) {
+            HedgeDirection cap = HedgeDirection.ALL[Integer.numberOfTrailingZeros(bits)];
+            boolean room = true;
+            for (int arms = profile; arms != 0; arms &= arms - 1) {
+                HedgeDirection arm = HedgeDirection.ALL[Integer.numberOfTrailingZeros(arms)];
+                // The inside edges must meet before the rounded end begins.
+                float dot = arm.ux * cap.ux + arm.uz * cap.uz;
+                float roomAlong = Math.min(cap.length - HALF_WIDTH, arm.length);
+                if (HALF_WIDTH * HALF_WIDTH * (1 + dot) >= roomAlong * roomAlong * (1 - dot)) {
+                    room = false;
+                    break;
+                }
+            }
+            if (room) result |= cap.bit;
+        }
+        return result;
     }
 
     static boolean contains(int mask, boolean xAxis, float x, float z, float halfWidth) {
@@ -37,6 +57,19 @@ final class BoxEdgingFootprint {
     }
 
     static boolean contains(int mask, boolean xAxis, float x, float z, float halfWidth, int roundedPorts) {
+        if (mask > 15) {
+            float dx = x - .5f, dz = z - .5f;
+            if (distanceSquared(dx, dz) <= halfWidth * halfWidth) return true;
+            for (int arms = mask; arms != 0; arms &= arms - 1) {
+                HedgeDirection arm = HedgeDirection.ALL[Integer.numberOfTrailingZeros(arms)];
+                float along = dx * arm.ux + dz * arm.uz;
+                if (along < 0 || along > arm.length) continue;
+                float across = dz * arm.ux - dx * arm.uz;
+                if (Math.abs(across) <= halfWidth && ((roundedPorts & arm.bit) == 0
+                        || insideCap(arm.length - along, across + .5f, halfWidth))) return true;
+            }
+            return false;
+        }
         return contains(mask, xAxis, x, z, halfWidth)
             && ((roundedPorts & NORTH) == 0 || insideCap(z, x, halfWidth))
             && ((roundedPorts & EAST) == 0 || insideCap(1.0f - x, z, halfWidth))

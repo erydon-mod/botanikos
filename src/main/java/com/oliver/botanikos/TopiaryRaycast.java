@@ -37,12 +37,12 @@ public final class TopiaryRaycast {
     }
 
     public static boolean isOverhangingPlant(BlockState state) {
-        return state.getBlock() instanceof WisteriaBlock || state.getBlock() instanceof BoxEdgingBlock
-            || hasWideOutline(state);
+        return state.getBlock() instanceof WisteriaBlock || hasWideOutline(state);
     }
 
     private static boolean hasWideOutline(BlockState state) {
-        return state.getBlock() instanceof OrnamentalGrassBlock || TopiaryBlock.isCrownAnchor(state);
+        return Botanikos.isHedge(state.getBlock()) || state.getBlock() instanceof OrnamentalGrassBlock
+            || TopiaryBlock.isCrownAnchor(state);
     }
 
     public static BlockHitResult cast(World world, RaycastContext context, Supplier<BlockHitResult> vanillaRay) {
@@ -89,7 +89,7 @@ public final class TopiaryRaycast {
         private LongOpenHashSet tested;
         private long windowMin = Long.MIN_VALUE;
         private long windowMax = Long.MIN_VALUE;
-        private boolean windowHasCrowns;
+        private boolean windowHasWidePlants;
         private boolean windowHasVerticalPlants;
         private LongOpenHashSet verticalSections;
         private long traversedChunk = Long.MIN_VALUE;
@@ -119,11 +119,9 @@ public final class TopiaryRaycast {
             int maxY = cell.getY() + 1;
             int maxZ = cell.getZ() + 1;
             scanSections(minX, minY, minZ, maxX, maxY, maxZ);
-            if (windowHasCrowns || windowHasVerticalPlants) {
-                if (tested == null) {
-                    tested = new LongOpenHashSet();
-                }
-                if (windowHasCrowns) {
+            if (windowHasWidePlants || windowHasVerticalPlants) {
+                // A diagonal hedge reaches halfway to the next anchor, at most one cell sideways.
+                if (windowHasWidePlants) {
                     for (int y = minY; y <= maxY; y++) {
                         for (int z = minZ; z <= maxZ; z++) {
                             for (int x = minX; x <= maxX; x++) {
@@ -132,7 +130,7 @@ public final class TopiaryRaycast {
                         }
                     }
                 } else {
-                    // Vines and hedges only reach into the cells immediately above or below.
+                    // Vines only reach into the cells immediately above or below.
                     testAnchor(cell.getX(), cell.getY(), cell.getZ());
                     testAnchor(cell.getX(), cell.getY() + 1, cell.getZ());
                     testAnchor(cell.getX(), cell.getY() - 1, cell.getZ());
@@ -165,7 +163,7 @@ public final class TopiaryRaycast {
             if (low != windowMin || high != windowMax) {
                 windowMin = low;
                 windowMax = high;
-                windowHasCrowns = false;
+                windowHasWidePlants = false;
                 windowHasVerticalPlants = false;
                 for (int y = lowSectionY; y <= highSectionY; y++) {
                     for (int z = lowSectionZ; z <= highSectionZ; z++) {
@@ -174,7 +172,7 @@ public final class TopiaryRaycast {
                                 if (verticalSections != null && verticalSections.contains(ChunkSectionPos.asLong(x, y, z))) {
                                     windowHasVerticalPlants = true;
                                 } else {
-                                    windowHasCrowns = true;
+                                    windowHasWidePlants = true;
                                 }
                             }
                         }
@@ -212,7 +210,7 @@ public final class TopiaryRaycast {
         private void testAnchor(int x, int y, int z) {
             ChunkSection section = section(ChunkSectionPos.getSectionCoord(x), ChunkSectionPos.getSectionCoord(y),
                 ChunkSectionPos.getSectionCoord(z));
-            if (section == null || !tested.add(BlockPos.asLong(x, y, z))) {
+            if (section == null) {
                 return;
             }
             BlockState state = section.getBlockState(ChunkSectionPos.getLocalCoord(x), ChunkSectionPos.getLocalCoord(y),
@@ -220,6 +218,9 @@ public final class TopiaryRaycast {
             if (!isOverhangingPlant(state)) {
                 return;
             }
+            // A section containing a hedge can still be mostly air. Only track actual anchors.
+            if (tested == null) tested = new LongOpenHashSet();
+            if (!tested.add(BlockPos.asLong(x, y, z))) return;
             BlockPos anchor = new BlockPos(x, y, z);
             BlockHitResult hit = state.getOutlineShape(world, anchor).raycast(start, end, anchor);
             if (hit != null) {

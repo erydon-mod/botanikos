@@ -99,6 +99,38 @@ public final class TopiaryMigrationGameTest {
         world.setBlockState(high.up(), Blocks.AIR.getDefaultState(), Block.NOTIFY_ALL);
         var base = BoxEdgingBlock.survey(world.getBlockState(low), world, low);
         test.assertTrue(base.shorter() == BoxEdgingFootprint.EAST, "Removed upper piece left a stale join");
+
+        world.removeBlock(high, false);
+        world.removeBlock(high.down(), false);
+        world.removeBlock(low.up(), false);
+        BlockPos far = low.add(2, 0, 1);
+        world.setBlockState(far.down(), Botanikos.MOWED_LAWN.getDefaultState(), FLAGS);
+        world.setBlockState(far, hedge.getDefaultState(), Block.NOTIFY_ALL);
+        // Both rays stay inside the two empty cells. Each half belongs to its nearest hedge.
+        var player = test.createMockCreativePlayer();
+        for (BlockPos owner : List.of(low, far)) {
+            int sign = owner.equals(low) ? 1 : -1;
+            var point = Vec3d.ofBottomCenter(owner).add(.75 * sign, 0, .375 * sign);
+            var from = point.add(0, .9, 0);
+            var to = point.add(0, .1, 0);
+            var picked = world.raycast(new RaycastContext(from, to, RaycastContext.ShapeType.OUTLINE,
+                RaycastContext.FluidHandling.NONE, player));
+            test.assertTrue(picked.getType() == HitResult.Type.BLOCK && picked.getBlockPos().equals(owner),
+                "Diagonal hedge selected the wrong anchor");
+            var editor = TopiaryRaycast.findCloser(world, from, to, null);
+            test.assertTrue(editor != null && editor.getBlockPos().equals(owner), "Editor missed diagonal hedge");
+        }
+        BlockPos gap = far.west();
+        world.setBlockState(gap, Blocks.STONE.getDefaultState(), Block.NOTIFY_ALL);
+        test.assertTrue(BoxEdgingBlock.survey(world.getBlockState(low), world, low).key() == 0,
+            "A blocked diagonal stayed connected");
+        world.removeBlock(gap, false);
+        test.assertTrue(BoxEdgingBlock.survey(world.getBlockState(low), world, low).key() != 0,
+            "Clearing the gap did not reconnect the hedge");
+        world.removeBlock(far, false);
+        var ray = Vec3d.ofBottomCenter(low).add(.75, 0, .375);
+        test.assertTrue(TopiaryRaycast.findCloser(world, ray.add(0, .9, 0), ray.add(0, .1, 0), null) == null,
+            "Removed diagonal left a selectable arm");
         test.complete();
     }
 
